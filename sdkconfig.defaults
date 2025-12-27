@@ -1,0 +1,128 @@
+# =========================================================
+# Target
+# =========================================================
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# =========================================================
+# Flash
+# =========================================================
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+# =========================================================
+# PSRAM (required for LVGL RGB LCD)
+# =========================================================
+# PSRAM Memory Allocation Strategy:
+#   - RGB LCD frame buffers (2x ~768KB) -> PSRAM
+#   - LVGL UI objects (buttons, labels, text) -> PSRAM (via custom allocator)
+#   - Task stacks -> Internal SRAM
+#   - Time-critical data -> Internal SRAM
+# This keeps internal SRAM free for DMA and real-time operations
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
+CONFIG_SPIRAM_RODATA=y
+
+# =========================================================
+# Console: UART only (USB OTG free for HID)
+# =========================================================
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART=y
+CONFIG_ESP_CONSOLE_UART_NUM=0
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is not set
+# CONFIG_ESP_CONSOLE_USB_CDC is not set
+
+# Disable USB Serial JTAG to free USB PHY for OTG
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG_ENABLED=n
+# CONFIG_USB_SERIAL_JTAG is not set
+
+# =========================================================
+# TinyUSB - DISABLED (using Bluetooth HID instead)
+# =========================================================
+# CONFIG_TINYUSB_ENABLED is not set
+
+# =========================================================
+# CPU CORE ALLOCATION STRATEGY (Dual-core optimization)
+# =========================================================
+# CPU0: I/O CORE - Bluetooth + SD Card + Keyboard
+#   - Bluetooth stack (BTU task, HCI task, etc.)
+#   - SD card SPI operations (config loading, snippet reads)
+#   - Keyboard processing (snippet typing)
+#
+# CPU1: GRAPHICS CORE - LVGL + Touch input
+#   - LVGL task (priority 2) - Graphics rendering
+#   - Touch input polling (runs within LVGL task)
+#   - UI elements (4x4 button grid, page navigation)
+#
+# This separation keeps I/O operations (BLE + SD) on CPU0 and
+# graphics/touch on CPU1, eliminating contention and ensuring smooth operation.
+# =========================================================
+
+# =========================================================
+# Bluetooth Low Energy (BLE) HID (wireless keyboard)
+# =========================================================
+# Note: ESP32-S3 only supports BLE, not Classic Bluetooth
+CONFIG_BT_ENABLED=y
+CONFIG_BT_BLUEDROID_ENABLED=y
+CONFIG_BT_BLE_ENABLED=y
+CONFIG_BT_HID_DEVICE_ENABLED=y
+
+# BLE controller only (ESP32-S3 limitation)
+CONFIG_BT_CONTROLLER_ENABLED=y
+
+# Bluetooth stack runs on CPU0 (I/O core, see CPU allocation above)
+CONFIG_BT_CTRL_PINNED_TO_CORE_0=y
+CONFIG_BT_BLUEDROID_PINNED_TO_CORE_0=y
+
+# Device name
+CONFIG_BT_DEVICE_NAME="ESP32-S3 LVGL Keyboard"
+
+# BLE 5.0 with extended advertising in legacy mode (for bt_hid_kbd.c)
+CONFIG_BT_BLE_50_FEATURES_SUPPORTED=y
+# CONFIG_BT_BLE_42_FEATURES_SUPPORTED is not set
+
+# =========================================================
+# LVGL diagnostics (optional but useful)
+# =========================================================
+CONFIG_LV_USE_LOG=y
+CONFIG_LV_LOG_PRINTF=y
+# CONFIG_LV_USE_PERF_MONITOR is not set
+
+# =========================================================
+# LVGL Fonts
+# =========================================================
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+
+# =========================================================
+# LVGL port behavior
+# =========================================================
+# Run LVGL on CPU1 (graphics core, see CPU allocation strategy above)
+CONFIG_EXAMPLE_LVGL_PORT_TASK_CORE=1
+CONFIG_EXAMPLE_LVGL_PORT_AVOID_TEAR_ENABLE=y
+
+# =========================================================
+# Partition Table (larger app partition for Bluetooth stack)
+# =========================================================
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+
+# =========================================================
+# SD Card Configuration (SPI mode, runs on CPU0 I/O core)
+# =========================================================
+# Waveshare ESP32-S3 available pins for SD card SPI
+# Default pins: CS=GPIO5, MOSI=GPIO11, MISO=GPIO13, CLK=GPIO12
+# Note: These can be changed in main.c sd_spi_config_t
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255
+
+# =========================================================
+# Logging
+# =========================================================
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_DEFAULT_LEVEL=3

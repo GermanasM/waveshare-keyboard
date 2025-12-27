@@ -1,0 +1,19 @@
+# ESP-IDF build output
+build/
+
+# ESP-IDF tools & Python env
+.espressif/
+idf-env/
+
+# Editor / OS junk
+.vscode/
+*.swp
+.DS_Store
+
+# Generated configs (machine-specific)
+sdkconfig
+sdkconfig.old
+
+# Keep defaults
+!sdkconfig.defaults
+
