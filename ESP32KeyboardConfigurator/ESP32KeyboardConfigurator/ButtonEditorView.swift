@@ -114,7 +114,7 @@ struct ButtonEditorView: View {
                     Text("Escape sequences: \\n (Enter), \\t (Tab), \\e (Esc), \\l \\r \\u \\d (Arrows)")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text("Modifiers: ^c (Ctrl+C), @m (Win Word), $m (Mac Word), #a (Shift+A)")
+                    Text("Modifiers: ^c (Ctrl+C), @m (Ctrl+Alt+M), #a (Shift+A)")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

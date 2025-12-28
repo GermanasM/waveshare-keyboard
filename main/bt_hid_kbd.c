@@ -474,7 +474,6 @@ void bt_hid_kbd_type_text(const char *s)
         /* ================================================================
          * MODIFIER KEY SEQUENCES
          * @key = Ctrl+Alt+key (Windows Word comment: @m)
-         * $key = Cmd+Option+key (Mac Word comment: $m)
          * ^key = Ctrl+key
          * #key = Shift+key (letters only)
          * Process before other character handling
@@ -483,19 +482,6 @@ void bt_hid_kbd_type_text(const char *s)
             /* Ctrl+Alt+key combination (Windows) */
             char next = *s++;
             mod = HID_MOD_LEFT_CTRL | HID_MOD_LEFT_ALT;
-            if (next >= 'a' && next <= 'z') {
-                keycode = HID_KEY_A + (next - 'a');
-            } else if (next >= 'A' && next <= 'Z') {
-                keycode = HID_KEY_A + (next - 'A');
-            }
-            if (keycode) {
-                send_key(keycode, mod);
-            }
-            continue;  // Skip normal processing
-        } else if (c == '$' && *s) {
-            /* Cmd+Option+key combination (Mac) */
-            char next = *s++;
-            mod = HID_MOD_LEFT_GUI | HID_MOD_LEFT_ALT;  // GUI = Cmd on Mac
             if (next >= 'a' && next <= 'z') {
                 keycode = HID_KEY_A + (next - 'a');
             } else if (next >= 'A' && next <= 'Z') {
