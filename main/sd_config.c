@@ -242,8 +242,11 @@ bool snippet_config_load(snippet_config_t *config) {
 /**
  * @brief Parse a single button configuration line
  *
- * Expected format: "Label";"Snippet";"Double-tap snippet"
- * - All three fields are quoted strings separated by semicolons
+ * Expected format: "Label";"Snippet";"Double-tap snippet";"BG_COLOR";"TEXT_COLOR"
+ * - Label, snippet, double-tap are quoted strings (required: at least label)
+ * - BG_COLOR and TEXT_COLOR are optional hex color values (RRGGBB)
+ * - Colors can be specified as hex strings like "2196F3" or "0xFF9800"
+ * - If colors omitted, theme colors are used
  * - Escape sequences within strings are preserved (processed later)
  * - Backslash escaping is supported within quotes
  *
@@ -258,13 +261,13 @@ static bool parse_line(const char* line, ButtonConfig* btn) {
     strncpy(temp, line, sizeof(temp) - 1);
     temp[sizeof(temp) - 1] = '\0';
 
-    /* Array to hold pointers to the three parts: label, snippet, double-tap */
-    char* parts[3] = {NULL, NULL, NULL};
+    /* Array to hold pointers to the five parts: label, snippet, double-tap, bg_color, text_color */
+    char* parts[5] = {NULL, NULL, NULL, NULL, NULL};
     int part_idx = 0;
     char* p = temp;
 
-    /* Parse up to 3 quoted strings */
-    while (*p && part_idx < 3) {
+    /* Parse up to 5 quoted strings */
+    while (*p && part_idx < 5) {
         /* Skip whitespace before quote */
         while (*p == ' ' || *p == '\t') p++;
 
@@ -315,6 +318,32 @@ static bool parse_line(const char* line, ButtonConfig* btn) {
         snippet_config_process_escapes(parts[2], btn->double_tap_snippet, MAX_SNIPPET_LEN);
     } else {
         btn->double_tap_snippet[0] = '\0';  // No double-tap snippet provided
+    }
+
+    /* Parse optional background color (hex string like "2196F3" or "0xFF9800") */
+    if (parts[3] && parts[3][0] != '\0') {
+        char* color_str = parts[3];
+        // Skip "0x" or "0X" prefix if present
+        if (color_str[0] == '0' && (color_str[1] == 'x' || color_str[1] == 'X')) {
+            color_str += 2;
+        }
+        // Convert hex string to uint32_t
+        btn->bg_color = strtoul(color_str, NULL, 16);
+    } else {
+        btn->bg_color = 0;  // Use theme color
+    }
+
+    /* Parse optional text color (hex string like "FFFFFF" or "0x000000") */
+    if (parts[4] && parts[4][0] != '\0') {
+        char* color_str = parts[4];
+        // Skip "0x" or "0X" prefix if present
+        if (color_str[0] == '0' && (color_str[1] == 'x' || color_str[1] == 'X')) {
+            color_str += 2;
+        }
+        // Convert hex string to uint32_t
+        btn->text_color = strtoul(color_str, NULL, 16);
+    } else {
+        btn->text_color = 0;  // Auto-calculate based on background
     }
 
     return true;
@@ -503,5 +532,87 @@ static void load_defaults(snippet_config_t *config) {
         }
     }
 
+    /* Initialize default theme and colors */
+    config->theme = THEME_BLUE;
+    config->bg_color = 0xF0F0F0;  // Light gray background
+    config->nav_active_color = 0x2196F3;  // Blue
+    config->nav_inactive_color = 0xBBBBBB;  // Light gray
+
+    /* Initialize default button colors (0 = use theme) */
+    for (int page = 0; page < MAX_PAGES; page++) {
+        for (int i = 0; i < BUTTONS_PER_PAGE; i++) {
+            config->pages[page].buttons[i].bg_color = 0;  // Use theme
+            config->pages[page].buttons[i].text_color = 0;  // Auto based on bg
+        }
+    }
+
     ESP_LOGI(TAG, "Default configuration loaded (calculator layout on Page 1)");
+}
+
+/**
+ * @brief Color theme definitions
+ * Each theme provides 4 colors for the 4 rows of buttons
+ */
+static const uint32_t theme_colors[THEME_COUNT][4] = {
+    // THEME_BLUE - Professional blue gradient
+    {0x2196F3, 0x42A5F5, 0x64B5F6, 0x90CAF9},
+    // THEME_GREEN - Nature green gradient
+    {0x4CAF50, 0x66BB6A, 0x81C784, 0xA5D6A7},
+    // THEME_ORANGE - Warm orange gradient
+    {0xFF9800, 0xFFA726, 0xFFB74D, 0xFFCC80},
+    // THEME_PURPLE - Royal purple gradient
+    {0x9C27B0, 0xAB47BC, 0xBA68C8, 0xCE93D8},
+    // THEME_RED - Bold red gradient
+    {0xF44336, 0xE57373, 0xEF5350, 0xE57373},
+    // THEME_TEAL - Modern teal gradient
+    {0x009688, 0x26A69A, 0x4DB6AC, 0x80CBC4},
+    // THEME_CUSTOM - Will use button-specific colors
+    {0x607D8B, 0x78909C, 0x90A4AE, 0xB0BEC5}
+};
+
+/**
+ * @brief Get theme color for a button row
+ *
+ * Returns the appropriate color from the selected theme for the given row.
+ *
+ * @param config Configuration structure
+ * @param row Button row (0-3)
+ * @return RGB color value (0xRRGGBB)
+ */
+uint32_t snippet_config_get_theme_color(const snippet_config_t *config, uint8_t row) {
+    if (!config || row >= 4) {
+        return 0x2196F3;  // Default blue
+    }
+
+    ColorTheme theme = config->theme;
+    if (theme >= THEME_COUNT) {
+        theme = THEME_BLUE;
+    }
+
+    return theme_colors[theme][row];
+}
+
+/**
+ * @brief Calculate text color based on background brightness
+ *
+ * Uses luminance formula to determine if background is light or dark,
+ * then returns white or black text for optimal contrast.
+ *
+ * Luminance formula: Y = 0.299*R + 0.587*G + 0.114*B
+ *
+ * @param bg_color Background color (0xRRGGBB)
+ * @return Text color (0xFFFFFF for white, 0x000000 for black)
+ */
+uint32_t snippet_config_get_auto_text_color(uint32_t bg_color) {
+    // Extract RGB components
+    uint8_t r = (bg_color >> 16) & 0xFF;
+    uint8_t g = (bg_color >> 8) & 0xFF;
+    uint8_t b = bg_color & 0xFF;
+
+    // Calculate perceived brightness (0-255)
+    // Using standard luminance formula
+    uint32_t brightness = (299 * r + 587 * g + 114 * b) / 1000;
+
+    // Return white text for dark backgrounds, black for light backgrounds
+    return (brightness < 128) ? 0xFFFFFF : 0x000000;
 }

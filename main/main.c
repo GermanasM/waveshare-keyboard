@@ -209,8 +209,9 @@ static void ui_create_once_cb(lv_timer_t *t)
 
     lv_obj_t *scr = lv_scr_act();
 
-    /* Set screen background to white */
-    lv_obj_set_style_bg_color(scr, lv_color_hex(0xFFFFFF), 0);
+    /* Set screen background using config */
+    uint32_t bg_color = snippet_config.bg_color ? snippet_config.bg_color : 0xF0F0F0;
+    lv_obj_set_style_bg_color(scr, lv_color_hex(bg_color), 0);
 
     /* ================================================================
      * BUTTON GRID CONTAINER (center of screen, moved up)
@@ -219,7 +220,7 @@ static void ui_create_once_cb(lv_timer_t *t)
     lv_obj_t *cont = lv_obj_create(scr);
     lv_obj_set_size(cont, 800, 405);  // Full width, taller for bigger buttons
     lv_obj_set_pos(cont, 0, 0);  // Start at top (no status bar)
-    lv_obj_set_style_bg_color(cont, lv_color_hex(0xFFFFFF), 0);  // White background
+    lv_obj_set_style_bg_color(cont, lv_color_hex(bg_color), 0);  // Match screen background
     lv_obj_set_style_border_width(cont, 0, 0);  // No border
     lv_obj_set_style_pad_all(cont, 5, 0);
     lv_obj_set_style_pad_row(cont, 5, 0);      // Vertical spacing
@@ -240,9 +241,21 @@ static void ui_create_once_cb(lv_timer_t *t)
             lv_obj_set_grid_cell(btn, LV_GRID_ALIGN_STRETCH, col, 1,
                                      LV_GRID_ALIGN_STRETCH, row, 1);
 
-            /* Gray button background - completely disable all visual feedback to prevent flicker */
-            lv_obj_set_style_bg_color(btn, lv_color_hex(0xAAAAAA), 0);  // Medium gray (darker)
-            lv_obj_set_style_bg_color(btn, lv_color_hex(0xAAAAAA), LV_STATE_PRESSED);  // Same color when pressed
+            /* Get button configuration from SD config for current page */
+            const ButtonConfig *btn_cfg = snippet_config_get_button(&snippet_config, current_page, row, col);
+
+            /* Determine button colors: use custom color if specified, otherwise use theme */
+            uint32_t button_bg_color = btn_cfg && btn_cfg->bg_color ?
+                                       btn_cfg->bg_color :
+                                       snippet_config_get_theme_color(&snippet_config, row);
+
+            uint32_t button_text_color = btn_cfg && btn_cfg->text_color ?
+                                         btn_cfg->text_color :
+                                         snippet_config_get_auto_text_color(button_bg_color);
+
+            /* Apply button colors - completely disable all visual feedback to prevent flicker */
+            lv_obj_set_style_bg_color(btn, lv_color_hex(button_bg_color), 0);
+            lv_obj_set_style_bg_color(btn, lv_color_hex(button_bg_color), LV_STATE_PRESSED);  // Same color when pressed
             lv_obj_set_style_shadow_width(btn, 0, 0);  // No shadow at all
             lv_obj_set_style_shadow_width(btn, 0, LV_STATE_PRESSED);  // No shadow when pressed
             lv_obj_set_style_outline_width(btn, 0, 0);  // No outline
@@ -255,13 +268,10 @@ static void ui_create_once_cb(lv_timer_t *t)
             lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_PRESSED);  // Stay fully opaque when pressed
             lv_obj_clear_flag(btn, LV_OBJ_FLAG_PRESS_LOCK);  // Don't lock on press
 
-            /* Create label on button */
+            /* Create label on button with themed text color */
             lv_obj_t *label = lv_label_create(btn);
             lv_obj_set_style_text_font(label, &lv_font_montserrat_20, 0);  // Bigger font
-            lv_obj_set_style_text_color(label, lv_color_hex(0x000000), 0);  // Black text
-
-            /* Get button configuration from SD config for current page */
-            const ButtonConfig *btn_cfg = snippet_config_get_button(&snippet_config, current_page, row, col);
+            lv_obj_set_style_text_color(label, lv_color_hex(button_text_color), 0);
             if (btn_cfg && btn_cfg->label[0]) {
                 lv_label_set_text(label, btn_cfg->label);
             } else {
@@ -287,11 +297,15 @@ static void ui_create_once_cb(lv_timer_t *t)
     lv_obj_t *nav_bar = lv_obj_create(scr);
     lv_obj_set_size(nav_bar, 800, 75);  // Taller navigation bar
     lv_obj_set_pos(nav_bar, 0, 405);  // Bottom of screen (480 - 75 = 405)
-    lv_obj_set_style_bg_color(nav_bar, lv_color_hex(0xFFFFFF), 0);  // White background
+    lv_obj_set_style_bg_color(nav_bar, lv_color_hex(bg_color), 0);  // Match screen background
     lv_obj_set_style_border_width(nav_bar, 0, 0);  // No border
     lv_obj_set_style_pad_all(nav_bar, 12, 0);  // More padding
     lv_obj_set_flex_flow(nav_bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(nav_bar, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);  // Even spacing
+
+    /* Get navigation button colors from config */
+    uint32_t nav_active = snippet_config.nav_active_color ? snippet_config.nav_active_color : 0x2196F3;
+    uint32_t nav_inactive = snippet_config.nav_inactive_color ? snippet_config.nav_inactive_color : 0xBBBBBB;
 
     /* Create 4 page selection buttons - bigger and more spaced */
     const char *page_labels[] = {"1", "2", "3", "4"};
@@ -299,18 +313,17 @@ static void ui_create_once_cb(lv_timer_t *t)
         lv_obj_t *btn_page = lv_btn_create(nav_bar);
         lv_obj_set_size(btn_page, 80, 50);  // Much bigger buttons (was 60x35)
 
-        /* Highlight current page with darker color */
-        if (i == current_page) {
-            lv_obj_set_style_bg_color(btn_page, lv_color_hex(0x777777), 0);  // Dark gray for active page
-        } else {
-            lv_obj_set_style_bg_color(btn_page, lv_color_hex(0xAAAAAA), 0);  // Light gray for inactive
-        }
+        /* Highlight current page with themed color */
+        uint32_t nav_bg_color = (i == current_page) ? nav_active : nav_inactive;
+        uint32_t nav_text_color = snippet_config_get_auto_text_color(nav_bg_color);
+
+        lv_obj_set_style_bg_color(btn_page, lv_color_hex(nav_bg_color), 0);
         lv_obj_set_style_shadow_width(btn_page, 0, LV_STATE_PRESSED);  // No shadow
 
         lv_obj_t *label = lv_label_create(btn_page);
         lv_label_set_text(label, page_labels[i]);
         lv_obj_set_style_text_font(label, &lv_font_montserrat_20, 0);  // Using 20pt font (available)
-        lv_obj_set_style_text_color(label, lv_color_hex(0x000000), 0);  // Black text
+        lv_obj_set_style_text_color(label, lv_color_hex(nav_text_color), 0);
         lv_obj_center(label);
 
         lv_obj_add_event_cb(btn_page, btn_page_select_clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)i);

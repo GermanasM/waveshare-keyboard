@@ -37,12 +37,28 @@
 #define KEY_UP_ARROW 0x52
 
 /**
+ * @brief Predefined color themes
+ */
+typedef enum {
+    THEME_BLUE = 0,
+    THEME_GREEN,
+    THEME_ORANGE,
+    THEME_PURPLE,
+    THEME_RED,
+    THEME_TEAL,
+    THEME_CUSTOM,
+    THEME_COUNT
+} ColorTheme;
+
+/**
  * @brief Button configuration structure
  */
 typedef struct {
     char label[MAX_LABEL_LEN];
     char snippet[MAX_SNIPPET_LEN];
     char double_tap_snippet[MAX_SNIPPET_LEN];
+    uint32_t bg_color;      // Button background color (0xRRGGBB), 0 = use theme
+    uint32_t text_color;    // Button text color (0xRRGGBB), 0 = auto (white/black based on bg)
 } ButtonConfig;
 
 /**
@@ -70,6 +86,10 @@ typedef struct {
     bool sd_available;
     sdmmc_card_t *card;
     const char* mount_point;
+    ColorTheme theme;           // Global theme (can be overridden per button)
+    uint32_t bg_color;          // Background color (0 = light gray default)
+    uint32_t nav_active_color;  // Active navigation button color
+    uint32_t nav_inactive_color; // Inactive navigation button color
 } snippet_config_t;
 
 /**
@@ -128,5 +148,20 @@ bool snippet_config_is_sd_available(const snippet_config_t *config);
  * @return Number of characters written
  */
 int snippet_config_process_escapes(const char* input, char* output, size_t max_len);
+
+/**
+ * @brief Get theme color for button by row
+ * @param config Configuration structure
+ * @param row Button row (0-3)
+ * @return RGB color value (0xRRGGBB)
+ */
+uint32_t snippet_config_get_theme_color(const snippet_config_t *config, uint8_t row);
+
+/**
+ * @brief Calculate text color (white or black) based on background brightness
+ * @param bg_color Background color (0xRRGGBB)
+ * @return Text color (0xFFFFFF for white, 0x000000 for black)
+ */
+uint32_t snippet_config_get_auto_text_color(uint32_t bg_color);
 
 #endif // SD_CONFIG_H
