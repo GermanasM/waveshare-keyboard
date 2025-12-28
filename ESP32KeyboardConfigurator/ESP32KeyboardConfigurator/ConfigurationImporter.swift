@@ -45,6 +45,19 @@ class ConfigurationImporter {
                 continue
             }
 
+            // Check for theme marker (only uncommented ones)
+            if trimmed.hasPrefix("[THEME ") && trimmed.contains("]") {
+                let endIndex = trimmed.firstIndex(of: "]") ?? trimmed.endIndex
+                let themeStr = String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: 7)..<endIndex])
+                    .trimmingCharacters(in: .whitespaces)
+
+                if let theme = parseTheme(themeStr) {
+                    config.theme = theme
+                    print("🎨 Theme set to: \(theme.displayName)")
+                }
+                continue
+            }
+
             // Check for page marker
             if trimmed.hasPrefix("[PAGE ") && trimmed.hasSuffix("]") {
                 let pageStr = trimmed.dropFirst(6).dropLast(1).trimmingCharacters(in: .whitespaces)
@@ -151,5 +164,19 @@ class ConfigurationImporter {
         result = result.replacingOccurrences(of: "\\\"", with: "\"")
 
         return result
+    }
+
+    /// Parse theme string to ColorTheme enum
+    private static func parseTheme(_ str: String) -> ColorTheme? {
+        switch str.uppercased() {
+        case "BLUE", "0": return .blue
+        case "GREEN", "1": return .green
+        case "ORANGE", "2": return .orange
+        case "PURPLE", "3": return .purple
+        case "RED", "4": return .red
+        case "TEAL", "5": return .teal
+        case "CUSTOM", "6": return .custom
+        default: return nil
+        }
     }
 }

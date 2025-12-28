@@ -214,6 +214,41 @@ bool snippet_config_load(snippet_config_t *config) {
             continue;
         }
 
+        /* Check for theme marker: [THEME X] */
+        if (strncmp(trimmed, "[THEME ", 7) == 0) {
+            char *theme_name = trimmed + 7;
+            // Remove trailing ]
+            char *end = strchr(theme_name, ']');
+            if (end) *end = '\0';
+
+            // Parse theme name or number
+            if (strcmp(theme_name, "BLUE") == 0 || strcmp(theme_name, "0") == 0) {
+                config->theme = THEME_BLUE;
+                ESP_LOGI(TAG, "Theme set to: BLUE");
+            } else if (strcmp(theme_name, "GREEN") == 0 || strcmp(theme_name, "1") == 0) {
+                config->theme = THEME_GREEN;
+                ESP_LOGI(TAG, "Theme set to: GREEN");
+            } else if (strcmp(theme_name, "ORANGE") == 0 || strcmp(theme_name, "2") == 0) {
+                config->theme = THEME_ORANGE;
+                ESP_LOGI(TAG, "Theme set to: ORANGE");
+            } else if (strcmp(theme_name, "PURPLE") == 0 || strcmp(theme_name, "3") == 0) {
+                config->theme = THEME_PURPLE;
+                ESP_LOGI(TAG, "Theme set to: PURPLE");
+            } else if (strcmp(theme_name, "RED") == 0 || strcmp(theme_name, "4") == 0) {
+                config->theme = THEME_RED;
+                ESP_LOGI(TAG, "Theme set to: RED");
+            } else if (strcmp(theme_name, "TEAL") == 0 || strcmp(theme_name, "5") == 0) {
+                config->theme = THEME_TEAL;
+                ESP_LOGI(TAG, "Theme set to: TEAL");
+            } else if (strcmp(theme_name, "CUSTOM") == 0 || strcmp(theme_name, "6") == 0) {
+                config->theme = THEME_CUSTOM;
+                ESP_LOGI(TAG, "Theme set to: CUSTOM");
+            } else {
+                ESP_LOGW(TAG, "Unknown theme: %s, using default BLUE", theme_name);
+            }
+            continue;
+        }
+
         /* Check for page marker: [PAGE X] */
         if (strncmp(trimmed, "[PAGE ", 6) == 0) {
             current_page = trimmed[6] - '1';  // Convert '1'-'4' to 0-3

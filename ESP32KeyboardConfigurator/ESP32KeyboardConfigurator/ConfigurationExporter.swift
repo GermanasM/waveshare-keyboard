@@ -32,7 +32,21 @@ class ConfigurationExporter {
         #   ^c = Ctrl+C   ^v = Ctrl+V   ^s = Ctrl+S
         #   Use ^ for Ctrl, @ for Alt, # for Shift
 
+        # ===== THEME SELECTION =====
+        # Uncomment ONE theme below to change button colors (leave others commented with #)
+        # Custom colors (BG_COLOR/TEXT_COLOR) in button definitions override theme colors
+        #
         """
+
+        // Generate theme lines with only the selected theme uncommented
+        for theme in ColorTheme.allCases {
+            let isSelected = theme == config.theme
+            let prefix = isSelected ? "" : "# "
+            let comment = "# \(theme.displayName)"
+            output += "\(prefix)[THEME \(themeKeyword(theme))]\(String(repeating: " ", count: max(1, 14 - themeKeyword(theme).count)))\(comment)\n"
+        }
+
+        output += "\n"
 
         // Export each page
         for pageIndex in 0..<4 {
@@ -70,6 +84,19 @@ class ConfigurationExporter {
         }
 
         return output
+    }
+
+    /// Convert ColorTheme to keyword string (e.g., .blue -> "BLUE")
+    private static func themeKeyword(_ theme: ColorTheme) -> String {
+        switch theme {
+        case .blue: return "BLUE"
+        case .green: return "GREEN"
+        case .orange: return "ORANGE"
+        case .purple: return "PURPLE"
+        case .red: return "RED"
+        case .teal: return "TEAL"
+        case .custom: return "CUSTOM"
+        }
     }
 
     /// Escape special characters for export (reverse of parse)
