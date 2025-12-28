@@ -175,7 +175,7 @@ static void hidd_event_callback(void *handler_args, esp_event_base_t base, int32
         break;
     case ESP_HIDD_DISCONNECT_EVENT:
         /* Connection lost - clear state */
-        ESP_LOGW(TAG, "*** BLUETOOTH HID DISCONNECTED ***");
+        ESP_LOGW(TAG, "*** BLUETOOTH HID DISCONNECTED *** (reason: 0x%02x)", param->disconnect.reason);
         bt_connected = false;
         hid_dev = NULL;
         break;
@@ -216,6 +216,12 @@ static void gap_event_handler(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param
         break;
     case ESP_GAP_BLE_EXT_ADV_STOP_COMPLETE_EVT:
         ESP_LOGI(TAG, "BLE EXT_ADV_STOP_COMPLETE, status %d", param->ext_adv_stop.status);
+        break;
+    case ESP_GAP_BLE_UPDATE_CONN_PARAMS_EVT:
+        ESP_LOGI(TAG, "BLE connection params updated: interval=%d-%d, latency=%d, timeout=%d, status=%d",
+                 param->update_conn_params.min_int, param->update_conn_params.max_int,
+                 param->update_conn_params.latency, param->update_conn_params.timeout,
+                 param->update_conn_params.status);
         break;
     default:
         break;
@@ -466,6 +472,62 @@ void bt_hid_kbd_type_text(const char *s)
         uint8_t mod = 0;      // Modifier bitmask (0 = no modifiers)
 
         /* ================================================================
+         * MODIFIER KEY SEQUENCES
+         * @key = Ctrl+Alt+key (Windows Word comment: @m)
+         * $key = Cmd+Option+key (Mac Word comment: $m)
+         * ^key = Ctrl+key
+         * #key = Shift+key (letters only)
+         * Process before other character handling
+         * ================================================================ */
+        if (c == '@' && *s) {
+            /* Ctrl+Alt+key combination (Windows) */
+            char next = *s++;
+            mod = HID_MOD_LEFT_CTRL | HID_MOD_LEFT_ALT;
+            if (next >= 'a' && next <= 'z') {
+                keycode = HID_KEY_A + (next - 'a');
+            } else if (next >= 'A' && next <= 'Z') {
+                keycode = HID_KEY_A + (next - 'A');
+            }
+            if (keycode) {
+                send_key(keycode, mod);
+            }
+            continue;  // Skip normal processing
+        } else if (c == '$' && *s) {
+            /* Cmd+Option+key combination (Mac) */
+            char next = *s++;
+            mod = HID_MOD_LEFT_GUI | HID_MOD_LEFT_ALT;  // GUI = Cmd on Mac
+            if (next >= 'a' && next <= 'z') {
+                keycode = HID_KEY_A + (next - 'a');
+            } else if (next >= 'A' && next <= 'Z') {
+                keycode = HID_KEY_A + (next - 'A');
+            }
+            if (keycode) {
+                send_key(keycode, mod);
+            }
+            continue;  // Skip normal processing
+        } else if (c == '^' && *s) {
+            /* Ctrl+key combination */
+            char next = *s++;
+            mod = HID_MOD_LEFT_CTRL;
+            if (next >= 'a' && next <= 'z') {
+                keycode = HID_KEY_A + (next - 'a');
+            } else if (next >= 'A' && next <= 'Z') {
+                keycode = HID_KEY_A + (next - 'A');
+            }
+            if (keycode) {
+                send_key(keycode, mod);
+            }
+            continue;  // Skip normal processing
+        } else if (c == '#' && *s && (*s >= 'a' && *s <= 'z')) {
+            /* Shift+key combination (for letters only, to avoid conflict with # character) */
+            char next = *s++;
+            keycode = HID_KEY_A + (next - 'a');
+            mod = HID_MOD_LEFT_SHIFT;
+            send_key(keycode, mod);
+            continue;  // Skip normal processing
+        }
+
+        /* ================================================================
          * SPECIAL CONTROL CHARACTERS (from SD config escape sequences)
          * These use non-printable ASCII codes as markers
          * ================================================================ */
@@ -606,6 +668,10 @@ void bt_hid_kbd_type_text(const char *s)
             keycode = HID_KEY_SLASH;
         } else if (c == '?') {
             keycode = HID_KEY_SLASH;
+            mod = HID_MOD_LEFT_SHIFT;
+        } else if ((unsigned char)c == 0xC3 || (unsigned char)c == 0xD7) {
+            /* UTF-8 multiplication sign × (0xC3 0x97) - type asterisk instead */
+            keycode = HID_KEY_1 + 7;  // '8' key (Shift+8 = *)
             mod = HID_MOD_LEFT_SHIFT;
         }
         /* Unrecognized character: skip (keycode remains 0) */

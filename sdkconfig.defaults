@@ -122,6 +122,18 @@ CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_MAX_LFN=255
 
 # =========================================================
+# Watchdog Configuration (DISABLED for I2C touch stability)
+# =========================================================
+# CRITICAL: Disable interrupt watchdog due to GT911 touch I2C handler taking >2s
+# The old I2C driver has issues with interrupt handling that cause extremely long ISR times
+# This is a workaround until migrating to the new i2c_master.h driver
+# CONFIG_ESP_INT_WDT is not set
+CONFIG_ESP_INT_WDT=n
+
+# Increase ISR stack size for I2C interrupt handler (just in case)
+CONFIG_FREERTOS_ISR_STACKSIZE=2048
+
+# =========================================================
 # Logging
 # =========================================================
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y

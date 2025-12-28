@@ -17,6 +17,8 @@
  * Hardware: Waveshare ESP32-S3 with RGB LCD and GT911 touch
  */
 
+#include <inttypes.h>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -56,6 +58,7 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(void);
 static snippet_config_t snippet_config;
 static uint8_t current_page = 0;
 static lv_obj_t *button_grid[4][4];  // 4x4 grid of snippet buttons
+static lv_obj_t *page_nav_buttons[4];  // Page navigation buttons (1-4)
 
 /**
  * Double-tap detection
@@ -175,20 +178,61 @@ static void btn_page_select_clicked(lv_event_t *e)
         return;  // Already on this page
     }
 
+    uint8_t old_page = current_page;
     current_page = new_page;
     ESP_LOGI(TAG, "Switched to page: %d", current_page);
 
-    /* Update all button labels for the new page */
+    /* Update all button labels AND colors for the new page */
     for (int row = 0; row < 4; row++) {
         for (int col = 0; col < 4; col++) {
             const ButtonConfig *btn_cfg = snippet_config_get_button(&snippet_config, current_page, row, col);
-            lv_obj_t *label = lv_obj_get_child(button_grid[row][col], 0);
+            lv_obj_t *btn = button_grid[row][col];
+            lv_obj_t *label = lv_obj_get_child(btn, 0);
+
+            /* Update label text */
             if (btn_cfg && btn_cfg->label[0]) {
                 lv_label_set_text(label, btn_cfg->label);
             } else {
                 lv_label_set_text(label, "");  // Empty button
             }
+
+            /* Update button colors (may be different per page) */
+            uint32_t button_bg_color = btn_cfg && btn_cfg->bg_color ?
+                                       btn_cfg->bg_color :
+                                       snippet_config_get_theme_color(&snippet_config, row);
+
+            uint32_t button_text_color = btn_cfg && btn_cfg->text_color ?
+                                         btn_cfg->text_color :
+                                         snippet_config_get_auto_text_color(button_bg_color);
+
+            lv_obj_set_style_bg_color(btn, lv_color_hex(button_bg_color), 0);
+            lv_obj_set_style_bg_color(btn, lv_color_hex(button_bg_color), LV_STATE_PRESSED);
+            lv_obj_set_style_text_color(label, lv_color_hex(button_text_color), 0);
         }
+    }
+
+    /* Update navigation button colors to highlight active page */
+    uint32_t nav_active = snippet_config.nav_active_color ? snippet_config.nav_active_color : 0x2196F3;
+    uint32_t nav_inactive = snippet_config.nav_inactive_color ? snippet_config.nav_inactive_color : 0xBBBBBB;
+
+    /* Update old page button to inactive */
+    if (old_page < MAX_PAGES && page_nav_buttons[old_page]) {
+        lv_obj_t *old_btn = page_nav_buttons[old_page];
+        lv_obj_t *old_label = lv_obj_get_child(old_btn, 0);
+        uint32_t inactive_text = snippet_config_get_auto_text_color(nav_inactive);
+
+        lv_obj_set_style_bg_color(old_btn, lv_color_hex(nav_inactive), 0);
+        lv_obj_set_style_text_color(old_label, lv_color_hex(inactive_text), 0);
+    }
+
+    /* Update new page button to active */
+    if (new_page < MAX_PAGES && page_nav_buttons[new_page]) {
+        lv_obj_t *new_btn = page_nav_buttons[new_page];
+        lv_obj_t *new_label = lv_obj_get_child(new_btn, 0);
+        uint32_t active_text = snippet_config_get_auto_text_color(nav_active);
+
+        lv_obj_set_style_bg_color(new_btn, lv_color_hex(nav_active), 0);
+        lv_obj_set_style_text_color(new_label, lv_color_hex(active_text), 0);
     }
 }
 
@@ -252,6 +296,12 @@ static void ui_create_once_cb(lv_timer_t *t)
             uint32_t button_text_color = btn_cfg && btn_cfg->text_color ?
                                          btn_cfg->text_color :
                                          snippet_config_get_auto_text_color(button_bg_color);
+
+            /* Debug logging for color values */
+            if (btn_cfg && (btn_cfg->bg_color || btn_cfg->text_color)) {
+                ESP_LOGI(TAG, "Button[%d,%d]: cfg_bg=0x%06"PRIx32" cfg_text=0x%06"PRIx32" -> applied_bg=0x%06"PRIx32" applied_text=0x%06"PRIx32,
+                         row, col, btn_cfg->bg_color, btn_cfg->text_color, button_bg_color, button_text_color);
+            }
 
             /* Apply button colors - completely disable all visual feedback to prevent flicker */
             lv_obj_set_style_bg_color(btn, lv_color_hex(button_bg_color), 0);
@@ -327,6 +377,9 @@ static void ui_create_once_cb(lv_timer_t *t)
         lv_obj_center(label);
 
         lv_obj_add_event_cb(btn_page, btn_page_select_clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+
+        /* Store reference for later updates */
+        page_nav_buttons[i] = btn_page;
     }
 
     /* Delete this one-shot timer */
