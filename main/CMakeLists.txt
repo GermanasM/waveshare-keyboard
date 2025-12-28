@@ -3,6 +3,7 @@ idf_component_register(
         "main.c"
         "bt_hid_kbd.c"
         "sd_config.c"
+        "ch422g_driver.c"
         "waveshare_rgb_lcd_port.c"
         "lvgl_port.c"
         "snippets/snippets.c"

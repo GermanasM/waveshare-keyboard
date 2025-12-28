@@ -6,6 +6,7 @@
 
 #include "waveshare_rgb_lcd_port.h"
 #include "lvgl_port.h"   // local LVGL port (main/lvgl_port.c)
+#include "ch422g_driver.h"  // CH422G GPIO expander driver
 
 #define WAVESHARE_USE_GT911 1
 
@@ -59,71 +60,7 @@ esp_err_t waveshare_rgb_lcd_bl_off(void)
 }
 
 #if WAVESHARE_USE_GT911
-/*---------------------------------------------------------------
- * I2C init (idempotent)
- *-------------------------------------------------------------*/
-static esp_err_t i2c_master_init(void)
-{
-    static bool initialized = false;
-    if (initialized) return ESP_OK;
-
-    i2c_config_t i2c_conf = {
-        .mode = I2C_MODE_MASTER,
-        .sda_io_num = I2C_MASTER_SDA_IO,
-        .scl_io_num = I2C_MASTER_SCL_IO,
-        .sda_pullup_en = GPIO_PULLUP_ENABLE,
-        .scl_pullup_en = GPIO_PULLUP_ENABLE,
-        .master.clk_speed = I2C_MASTER_FREQ_HZ,
-    };
-
-    ESP_ERROR_CHECK(i2c_param_config(I2C_MASTER_NUM, &i2c_conf));
-    ESP_ERROR_CHECK(i2c_driver_install(I2C_MASTER_NUM, i2c_conf.mode, 0, 0, 0));
-
-    initialized = true;
-    return ESP_OK;
-}
-
-/*---------------------------------------------------------------
- * CH422G GPIO used by Waveshare reset sequence
- *-------------------------------------------------------------*/
-static void gpio_init_ch422g_pin(void)
-{
-    gpio_config_t io_conf = {
-        .intr_type = GPIO_INTR_DISABLE,
-        .mode = GPIO_MODE_OUTPUT,
-        .pin_bit_mask = GPIO_INPUT_PIN_SEL,
-    };
-    ESP_ERROR_CHECK(gpio_config(&io_conf));
-}
-
-/*---------------------------------------------------------------
- * Touch reset (Waveshare-specific)
- *-------------------------------------------------------------*/
-static void waveshare_esp32_s3_touch_reset(void)
-{
-    uint8_t write_buf;
-
-    write_buf = 0x01;
-    i2c_master_write_to_device(I2C_MASTER_NUM, 0x24,
-                               &write_buf, 1,
-                               I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS);
-
-    write_buf = 0x2C;
-    i2c_master_write_to_device(I2C_MASTER_NUM, 0x38,
-                               &write_buf, 1,
-                               I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS);
-
-    esp_rom_delay_us(100000);
-    gpio_set_level(GPIO_INPUT_IO_4, 0);
-    esp_rom_delay_us(100000);
-
-    write_buf = 0x2E;
-    i2c_master_write_to_device(I2C_MASTER_NUM, 0x38,
-                               &write_buf, 1,
-                               I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS);
-
-    esp_rom_delay_us(200000);
-}
+/* CH422G initialization now handled by ch422g_driver.c */
 #endif /* WAVESHARE_USE_GT911 */
 
 /*---------------------------------------------------------------
@@ -203,9 +140,8 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(void)
 #if WAVESHARE_USE_GT911
     ESP_LOGI(TAG, "Init GT911 touch");
 
-    ESP_ERROR_CHECK(i2c_master_init());
-    gpio_init_ch422g_pin();
-    waveshare_esp32_s3_touch_reset();
+    /* Initialize CH422G for touch routing */
+    ESP_ERROR_CHECK(ch422g_init_touch_routing());
 
     esp_lcd_panel_io_handle_t tp_io_handle = NULL;
     const esp_lcd_panel_io_i2c_config_t tp_io_config =

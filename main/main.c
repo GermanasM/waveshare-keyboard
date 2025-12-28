@@ -30,6 +30,7 @@
 
 #include "bt_hid_kbd.h"
 #include "sd_config.h"
+#include "ch422g_driver.h"
 
 static const char *TAG = "ui16";
 
@@ -51,15 +52,10 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(void);
  * - snippet_config: Loaded snippet configuration from SD card (or defaults)
  * - current_page: Currently displayed page (0-3)
  * - button_grid: Array of button objects for quick access
- * - sd_status_indicator, ble_status_indicator: Status badges (auto-hide after 5s)
- * - status_bar: Container for status indicators (deleted after 5s)
  */
 static snippet_config_t snippet_config;
 static uint8_t current_page = 0;
 static lv_obj_t *button_grid[4][4];  // 4x4 grid of snippet buttons
-static lv_obj_t *sd_status_indicator;
-static lv_obj_t *ble_status_indicator;
-static lv_obj_t *status_bar;
 
 /**
  * Double-tap detection
@@ -164,42 +160,6 @@ static void btn_snippet_clicked(lv_event_t *e)
 }
 
 /**
- * @brief Update BLE status indicator to green when connected
- *
- * Changes the BLE status badge color from red to green.
- * Uses LVGL port locking for thread-safe UI updates.
- */
-static void update_ble_status_connected(void)
-{
-    if (ble_status_indicator) {
-        while (!lvgl_port_lock(0)) vTaskDelay(pdMS_TO_TICKS(10));
-        lv_obj_set_style_bg_color(ble_status_indicator, lv_color_hex(0x00AA00), 0); // Green
-        lvgl_port_unlock();
-    }
-}
-
-/**
- * @brief LVGL timer callback to hide status indicators
- *
- * Called once after 5 seconds to hide SD and BLE status badges.
- * Deletes the timer after execution (one-shot timer).
- *
- * @param timer LVGL timer object (will be deleted)
- */
-static void hide_status_indicators_cb(lv_timer_t *timer)
-{
-    /* Delete the entire status bar to free memory and stop rendering it */
-    if (status_bar) {
-        lv_obj_del(status_bar);
-        status_bar = NULL;
-        sd_status_indicator = NULL;
-        ble_status_indicator = NULL;
-    }
-    /* Delete timer (one-shot behavior) */
-    lv_timer_del(timer);
-}
-
-/**
  * @brief Direct page selection button click handler
  *
  * Navigates directly to the selected page (0-3).
@@ -236,9 +196,8 @@ static void btn_page_select_clicked(lv_event_t *e)
  * @brief Create main UI (one-time LVGL timer callback)
  *
  * Builds the complete UI layout:
- * - Status bar with SD and BLE indicators (auto-hide after 5s)
- * - 4x4 grid of snippet buttons (16 buttons per page)
- * - Navigation bar with Prev/Next buttons and page indicator
+ * - 4x4 grid of snippet buttons spanning most of screen height
+ * - Larger navigation buttons (1-4) at bottom with better spacing
  *
  * Called once from LVGL task context, then deletes itself.
  *
@@ -254,66 +213,12 @@ static void ui_create_once_cb(lv_timer_t *t)
     lv_obj_set_style_bg_color(scr, lv_color_hex(0xFFFFFF), 0);
 
     /* ================================================================
-     * STATUS BAR (top of screen)
-     * Shows SD and BLE status indicators
-     * ================================================================ */
-    status_bar = lv_obj_create(scr);
-    lv_obj_set_size(status_bar, 800, 40);  // Full width (800x480 display)
-    lv_obj_set_pos(status_bar, 0, 0);
-    lv_obj_set_style_bg_color(status_bar, lv_color_hex(0x333333), 0);  // Dark gray
-    lv_obj_set_style_border_width(status_bar, 0, 0);
-    lv_obj_set_style_pad_all(status_bar, 8, 0);
-    lv_obj_set_flex_flow(status_bar, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(status_bar, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-
-    /* SD Card Status Indicator - Green if loaded, Red if error */
-    sd_status_indicator = lv_obj_create(status_bar);
-    lv_obj_set_size(sd_status_indicator, 60, 24);
-    lv_obj_set_style_radius(sd_status_indicator, 4, 0);
-    lv_obj_set_style_border_width(sd_status_indicator, 0, 0);
-
-    /* Set color based on SD availability */
-    if (snippet_config_is_sd_available(&snippet_config)) {
-        lv_obj_set_style_bg_color(sd_status_indicator, lv_color_hex(0x00AA00), 0); // Green - OK
-    } else {
-        lv_obj_set_style_bg_color(sd_status_indicator, lv_color_hex(0xCC0000), 0); // Red - Error
-    }
-
-    /* "SD" label in white */
-    lv_obj_t *sd_label = lv_label_create(sd_status_indicator);
-    lv_label_set_text(sd_label, "SD");
-    lv_obj_set_style_text_color(sd_label, lv_color_hex(0xFFFFFF), 0);  // White
-    lv_obj_center(sd_label);
-
-    /* Spacer between SD and BLE indicators */
-    lv_obj_t *spacer1 = lv_obj_create(status_bar);
-    lv_obj_set_size(spacer1, 15, 1);
-    lv_obj_set_style_bg_opa(spacer1, LV_OPA_TRANSP, 0);  // Transparent
-    lv_obj_set_style_border_width(spacer1, 0, 0);
-
-    /* BLE Status Indicator - Initially red, turns green when connected */
-    ble_status_indicator = lv_obj_create(status_bar);
-    lv_obj_set_size(ble_status_indicator, 60, 24);
-    lv_obj_set_style_radius(ble_status_indicator, 4, 0);
-    lv_obj_set_style_border_width(ble_status_indicator, 0, 0);
-    lv_obj_set_style_bg_color(ble_status_indicator, lv_color_hex(0xCC0000), 0); // Red - Not connected
-
-    /* "BLE" label in white */
-    lv_obj_t *ble_label = lv_label_create(ble_status_indicator);
-    lv_label_set_text(ble_label, "BLE");
-    lv_obj_set_style_text_color(ble_label, lv_color_hex(0xFFFFFF), 0);  // White
-    lv_obj_center(ble_label);
-
-    /* Create one-shot timer to hide status indicators after 5 seconds */
-    lv_timer_create(hide_status_indicators_cb, 5000, NULL);
-
-    /* ================================================================
-     * BUTTON GRID CONTAINER (center of screen)
-     * 4x4 grid of snippet buttons
+     * BUTTON GRID CONTAINER (center of screen, moved up)
+     * 4x4 grid of snippet buttons - takes most of the screen
      * ================================================================ */
     lv_obj_t *cont = lv_obj_create(scr);
-    lv_obj_set_size(cont, 800, 390);  // Full width, more height for bigger buttons
-    lv_obj_set_pos(cont, 0, 45);
+    lv_obj_set_size(cont, 800, 405);  // Full width, taller for bigger buttons
+    lv_obj_set_pos(cont, 0, 0);  // Start at top (no status bar)
     lv_obj_set_style_bg_color(cont, lv_color_hex(0xFFFFFF), 0);  // White background
     lv_obj_set_style_border_width(cont, 0, 0);  // No border
     lv_obj_set_style_pad_all(cont, 5, 0);
@@ -377,21 +282,22 @@ static void ui_create_once_cb(lv_timer_t *t)
     /* ================================================================
      * NAVIGATION BAR (bottom of screen)
      * Direct page selection buttons: 1, 2, 3, 4
+     * Bigger buttons with more spacing to avoid wrong presses
      * ================================================================ */
     lv_obj_t *nav_bar = lv_obj_create(scr);
-    lv_obj_set_size(nav_bar, 800, 45);  // Full width
-    lv_obj_set_pos(nav_bar, 0, 435);  // Bottom of screen (480 - 45 = 435)
+    lv_obj_set_size(nav_bar, 800, 75);  // Taller navigation bar
+    lv_obj_set_pos(nav_bar, 0, 405);  // Bottom of screen (480 - 75 = 405)
     lv_obj_set_style_bg_color(nav_bar, lv_color_hex(0xFFFFFF), 0);  // White background
     lv_obj_set_style_border_width(nav_bar, 0, 0);  // No border
-    lv_obj_set_style_pad_all(nav_bar, 10, 0);
+    lv_obj_set_style_pad_all(nav_bar, 12, 0);  // More padding
     lv_obj_set_flex_flow(nav_bar, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(nav_bar, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(nav_bar, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);  // Even spacing
 
-    /* Create 4 page selection buttons */
+    /* Create 4 page selection buttons - bigger and more spaced */
     const char *page_labels[] = {"1", "2", "3", "4"};
     for (int i = 0; i < MAX_PAGES; i++) {
         lv_obj_t *btn_page = lv_btn_create(nav_bar);
-        lv_obj_set_size(btn_page, 60, 35);
+        lv_obj_set_size(btn_page, 80, 50);  // Much bigger buttons (was 60x35)
 
         /* Highlight current page with darker color */
         if (i == current_page) {
@@ -403,7 +309,7 @@ static void ui_create_once_cb(lv_timer_t *t)
 
         lv_obj_t *label = lv_label_create(btn_page);
         lv_label_set_text(label, page_labels[i]);
-        lv_obj_set_style_text_font(label, &lv_font_montserrat_20, 0);
+        lv_obj_set_style_text_font(label, &lv_font_montserrat_20, 0);  // Using 20pt font (available)
         lv_obj_set_style_text_color(label, lv_color_hex(0x000000), 0);  // Black text
         lv_obj_center(label);
 
@@ -450,7 +356,14 @@ void app_main(void)
     ESP_ERROR_CHECK(ret);
 
     /* ================================================================
-     * STEP 1: Initialize SD card and load snippet configuration
+     * STEP 1: Initialize CH422G for SD card routing (cold boot only)
+     * Will skip on soft reset to avoid hang
+     * ================================================================ */
+    ESP_LOGI(TAG, "Init CH422G for SD card routing");
+    ESP_ERROR_CHECK(ch422g_init_sd_routing());
+
+    /* ================================================================
+     * STEP 2: Initialize SD card and load snippet configuration
      * Runs on CPU0 (I/O core)
      * Falls back to default 0-9 keyboard if SD unavailable
      * ================================================================ */
@@ -469,7 +382,7 @@ void app_main(void)
     }
 
     /* ================================================================
-     * STEP 2: Initialize Bluetooth HID keyboard
+     * STEP 3: Initialize Bluetooth HID keyboard
      * Runs on CPU0 (I/O core)
      * Starts BLE advertising for pairing
      * ================================================================ */
@@ -478,8 +391,9 @@ void app_main(void)
     ESP_LOGI(TAG, "Bluetooth ready - pair with 'ESP32-S3 LVGL Keyboard'");
 
     /* ================================================================
-     * STEP 3: Initialize RGB LCD and LVGL graphics
+     * STEP 4: Initialize RGB LCD and LVGL graphics
      * Creates LVGL task on CPU1 (graphics core)
+     * Also initializes CH422G for touch panel routing
      * ================================================================ */
     ESP_ERROR_CHECK(waveshare_esp32_s3_rgb_lcd_init());
     vTaskDelay(pdMS_TO_TICKS(800));  // Allow LCD initialization to complete
@@ -491,7 +405,7 @@ void app_main(void)
     lvgl_port_unlock();
 
     /* ================================================================
-     * STEP 4: Wait for Bluetooth connection
+     * STEP 5: Wait for Bluetooth connection
      * Polls connection status every 500ms
      * ================================================================ */
     ESP_LOGI(TAG, "Waiting for Bluetooth connection...");
@@ -499,9 +413,7 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 
-    /* Update BLE status indicator to green */
     ESP_LOGI(TAG, "Bluetooth connected!");
-    update_ble_status_connected();
 
     /* ================================================================
      * IDLE LOOP
