@@ -45,6 +45,32 @@ class ConfigurationImporter {
                 continue
             }
 
+            // Check for brightness marker
+            if trimmed.hasPrefix("[BRIGHTNESS ") && trimmed.contains("]") {
+                let endIndex = trimmed.firstIndex(of: "]") ?? trimmed.endIndex
+                let brightnessStr = String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: 12)..<endIndex])
+                    .trimmingCharacters(in: .whitespaces)
+
+                if let brightness = Int(brightnessStr), brightness >= 10 && brightness <= 100 {
+                    config.brightness = Double(brightness)
+                    print("☀️ Brightness set to: \(brightness)%")
+                }
+                continue
+            }
+
+            // Check for secondary action mode marker (only uncommented ones)
+            if trimmed.hasPrefix("[SECONDARY_ACTION ") && trimmed.contains("]") {
+                let endIndex = trimmed.firstIndex(of: "]") ?? trimmed.endIndex
+                let modeStr = String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: 18)..<endIndex])
+                    .trimmingCharacters(in: .whitespaces)
+
+                if let mode = parseSecondaryActionMode(modeStr) {
+                    config.secondaryActionMode = mode
+                    print("⚡ Secondary action mode set to: \(mode.displayName)")
+                }
+                continue
+            }
+
             // Check for theme marker (only uncommented ones)
             if trimmed.hasPrefix("[THEME ") && trimmed.contains("]") {
                 let endIndex = trimmed.firstIndex(of: "]") ?? trimmed.endIndex
@@ -164,6 +190,15 @@ class ConfigurationImporter {
         result = result.replacingOccurrences(of: "\\\"", with: "\"")
 
         return result
+    }
+
+    /// Parse secondary action mode string to SecondaryActionMode enum
+    private static func parseSecondaryActionMode(_ str: String) -> SecondaryActionMode? {
+        switch str.uppercased().replacingOccurrences(of: "-", with: "_") {
+        case "DOUBLE_TAP", "0": return .doubleTap
+        case "LONG_PRESS", "1": return .longPress
+        default: return nil
+        }
     }
 
     /// Parse theme string to ColorTheme enum

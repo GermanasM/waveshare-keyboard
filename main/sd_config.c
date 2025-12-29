@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <dirent.h>
+#include <sys/stat.h>
 
 static const char *TAG = "sd_config";
 
@@ -163,7 +164,8 @@ bool snippet_config_load(snippet_config_t *config) {
         return false;
     }
     
-    /* List directory contents for debugging */
+    /* Directory listing disabled to reduce log verbosity */
+    /* Uncomment below for debugging SD card file structure:
     ESP_LOGI(TAG, "Listing SD card root directory:");
     DIR *dir = opendir(config->mount_point);
     if (dir) {
@@ -175,22 +177,20 @@ bool snippet_config_load(snippet_config_t *config) {
     } else {
         ESP_LOGW(TAG, "Could not open directory: %s", config->mount_point);
     }
+    */
 
     /* Build full path to configuration file */
     char filepath[128];
     snprintf(filepath, sizeof(filepath), "%s%s", config->mount_point, CONFIG_FILENAME);
 
     /* Open configuration file for reading */
-    ESP_LOGI(TAG, "Attempting to open: %s", filepath);
     FILE *file = fopen(filepath, "r");
     if (!file) {
         ESP_LOGE(TAG, "Failed to open %s - file not found or cannot read", filepath);
         ESP_LOGW(TAG, "Expected file: %s", CONFIG_FILENAME);
         return false;
     }
-    ESP_LOGI(TAG, "SUCCESS: File opened: %s", filepath);
-
-    ESP_LOGI(TAG, "File opened successfully, parsing configuration...");
+    ESP_LOGI(TAG, "Loading configuration from %s", CONFIG_FILENAME);
 
     /* Parser state */
     int current_page = -1;      // Current page being parsed (-1 = no page yet)
@@ -211,6 +211,44 @@ bool snippet_config_load(snippet_config_t *config) {
 
         /* Skip empty lines and comment lines */
         if (trimmed[0] == '\0' || trimmed[0] == '#') {
+            continue;
+        }
+
+        /* Check for brightness: [BRIGHTNESS X] */
+        if (strncmp(trimmed, "[BRIGHTNESS ", 12) == 0) {
+            char *brightness_str = trimmed + 12;
+            // Remove trailing ]
+            char *end = strchr(brightness_str, ']');
+            if (end) *end = '\0';
+
+            // Parse brightness value (0-100)
+            int brightness = atoi(brightness_str);
+            if (brightness >= 0 && brightness <= 100) {
+                config->brightness = (uint8_t)brightness;
+                ESP_LOGI(TAG, "Brightness set to: %d%%", brightness);
+            } else {
+                ESP_LOGW(TAG, "Invalid brightness value: %s (must be 0-100), using default 100", brightness_str);
+            }
+            continue;
+        }
+
+        /* Check for secondary action mode: [SECONDARY_ACTION X] */
+        if (strncmp(trimmed, "[SECONDARY_ACTION ", 18) == 0) {
+            char *mode_name = trimmed + 18;
+            // Remove trailing ]
+            char *end = strchr(mode_name, ']');
+            if (end) *end = '\0';
+
+            // Parse mode name
+            if (strcmp(mode_name, "DOUBLE_TAP") == 0 || strcmp(mode_name, "DOUBLE-TAP") == 0 || strcmp(mode_name, "0") == 0) {
+                config->secondary_action_mode = SECONDARY_ACTION_DOUBLE_TAP;
+                ESP_LOGI(TAG, "Secondary action mode set to: DOUBLE_TAP");
+            } else if (strcmp(mode_name, "LONG_PRESS") == 0 || strcmp(mode_name, "LONG-PRESS") == 0 || strcmp(mode_name, "1") == 0) {
+                config->secondary_action_mode = SECONDARY_ACTION_LONG_PRESS;
+                ESP_LOGI(TAG, "Secondary action mode set to: LONG_PRESS");
+            } else {
+                ESP_LOGW(TAG, "Unknown secondary action mode: %s, using default DOUBLE_TAP", mode_name);
+            }
             continue;
         }
 
@@ -572,6 +610,8 @@ static void load_defaults(snippet_config_t *config) {
     config->bg_color = 0xF0F0F0;  // Light gray background
     config->nav_active_color = 0x2196F3;  // Blue
     config->nav_inactive_color = 0xBBBBBB;  // Light gray
+    config->secondary_action_mode = SECONDARY_ACTION_DOUBLE_TAP;  // Default to double-tap
+    config->brightness = 100;  // Default to 100% brightness
 
     /* Initialize default button colors (0 = use theme) */
     for (int page = 0; page < MAX_PAGES; page++) {
@@ -650,4 +690,61 @@ uint32_t snippet_config_get_auto_text_color(uint32_t bg_color) {
 
     // Return white text for dark backgrounds, black for light backgrounds
     return (brightness < 128) ? 0xFFFFFF : 0x000000;
+}
+
+/**
+ * @brief Check if SD card is still present and accessible
+ *
+ * Attempts to read card information to verify the card is still physically
+ * present and responsive. This is used for hot-swap detection.
+ *
+ * @param config Configuration structure
+ * @return true if card is present and responsive, false otherwise
+ */
+bool snippet_config_check_card_present(snippet_config_t *config) {
+    if (!config || !config->sd_available || !config->card) {
+        return false;
+    }
+
+    // Try to access the filesystem - if this fails, card was likely removed
+    // Attempt to stat the mount point directory
+    struct stat st;
+    char test_path[64];
+    snprintf(test_path, sizeof(test_path), "%s", config->mount_point);
+
+    if (stat(test_path, &st) != 0) {
+        return false;  // Can't access mount point - card likely removed
+    }
+
+    return true;  // Card is present and accessible
+}
+
+/**
+ * @brief Reload configuration from SD card (hot-swap support)
+ *
+ * This function unmounts and remounts the SD card, then reloads the
+ * configuration. Use this after detecting card removal/insertion.
+ *
+ * @param config Configuration structure
+ * @param spi_config SPI pin configuration
+ * @return true if reload successful, false if card not available
+ */
+bool snippet_config_reload(snippet_config_t *config, const sd_spi_config_t *spi_config) {
+    if (!config || !spi_config) {
+        return false;
+    }
+
+    ESP_LOGI(TAG, "Reloading configuration from SD card...");
+
+    // Unmount if currently mounted
+    if (config->sd_available && config->card) {
+        esp_vfs_fat_sdcard_unmount(config->mount_point, config->card);
+        spi_bus_free(config->card->host.slot);
+        config->sd_available = false;
+        config->card = NULL;
+        ESP_LOGI(TAG, "Previous SD card unmounted");
+    }
+
+    // Try to re-initialize SD card and reload config
+    return snippet_config_init(config, spi_config, config->mount_point);
 }

@@ -8,6 +8,28 @@
 import Foundation
 import SwiftUI
 
+// MARK: - Secondary Action Mode
+enum SecondaryActionMode: String, CaseIterable, Identifiable {
+    case doubleTap = "DOUBLE_TAP"
+    case longPress = "LONG_PRESS"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .doubleTap: return "Double-Tap"
+        case .longPress: return "Long-Press"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .doubleTap: return "Tap twice quickly for secondary action"
+        case .longPress: return "Hold button for 500ms for secondary action"
+        }
+    }
+}
+
 // MARK: - Color Theme
 enum ColorTheme: String, CaseIterable, Identifiable {
     case blue = "THEME_BLUE"
@@ -111,6 +133,8 @@ struct PageConfig: Identifiable, Codable {
 class KeyboardConfig: ObservableObject {
     @Published var pages: [PageConfig]
     @Published var theme: ColorTheme
+    @Published var secondaryActionMode: SecondaryActionMode
+    @Published var brightness: Double
     @Published var backgroundColor: Color
     @Published var navActiveColor: Color
     @Published var navInactiveColor: Color
@@ -118,6 +142,8 @@ class KeyboardConfig: ObservableObject {
     init() {
         self.pages = Array(repeating: PageConfig(), count: 4)
         self.theme = .blue
+        self.secondaryActionMode = .doubleTap
+        self.brightness = 100.0
         self.backgroundColor = Color(hex: "F0F0F0")
         self.navActiveColor = Color(hex: "2196F3")
         self.navInactiveColor = Color(hex: "BBBBBB")

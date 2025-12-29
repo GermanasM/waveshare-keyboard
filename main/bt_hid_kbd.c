@@ -24,6 +24,7 @@
 #include "esp_gap_ble_api.h"
 #include "esp_hidd.h"
 #include "esp_hid_common.h"
+#include "esp_task_wdt.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -32,6 +33,14 @@
 #include "bt_hid_kbd.h"
 
 static const char *TAG = "bt_hid_kbd";
+
+/**
+ * Typing speed configuration (milliseconds)
+ * Delays between key press/release to ensure receiving app can process input
+ * Increase if characters are being dropped or forms misbehave
+ */
+#define KEY_PRESS_DELAY_MS   50   // Delay while key is held down
+#define KEY_RELEASE_DELAY_MS 50   // Delay after key is released (total: 100ms per char)
 
 /**
  * HID keyboard report descriptor (standard USB boot keyboard format)
@@ -420,12 +429,12 @@ static void send_key(uint8_t keycode, uint8_t modifier)
 
     /* Send key press event */
     esp_hidd_dev_input_set(hid_dev, 0, 1, (uint8_t *)&report, sizeof(report));
-    vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelay(pdMS_TO_TICKS(KEY_PRESS_DELAY_MS));
 
     /* Send key release event (all zeros = no keys pressed) */
     memset(&report, 0, sizeof(report));
     esp_hidd_dev_input_set(hid_dev, 0, 1, (uint8_t *)&report, sizeof(report));
-    vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelay(pdMS_TO_TICKS(KEY_RELEASE_DELAY_MS));
 }
 
 /**
@@ -455,7 +464,8 @@ void bt_hid_kbd_press_enter(void)
  *   \x0A = Backspace, \x0B = Delete
  * - Standard escape sequences: \n (Enter), \t (Tab)
  *
- * Each keystroke includes a 12ms delay for proper timing.
+ * Each keystroke includes a 100ms delay (50ms press + 50ms release) for proper timing.
+ * Slower typing speed prevents forms from dropping characters.
  * Only sends if currently connected to a host device.
  *
  * @param s Null-terminated string to type (may contain escape sequences)
@@ -467,6 +477,9 @@ void bt_hid_kbd_type_text(const char *s)
 
     /* Process each character in the string */
     while (*s) {
+        /* Feed watchdog to prevent reset during long snippets */
+        esp_task_wdt_reset();
+
         char c = *s++;
         uint8_t keycode = 0;  // HID keycode to send (0 = skip character)
         uint8_t mod = 0;      // Modifier bitmask (0 = no modifiers)

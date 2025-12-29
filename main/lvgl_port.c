@@ -13,6 +13,7 @@
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
+#include "esp_task_wdt.h"
 #include "lvgl.h"
 #include "lvgl_port.h"
 
@@ -493,8 +494,15 @@ static void lvgl_port_task(void *arg)
 {
     ESP_LOGD(TAG, "Starting LVGL task"); // Log the task start
 
+    /* Subscribe this task to the watchdog timer */
+    esp_task_wdt_add(NULL);
+    ESP_LOGI(TAG, "LVGL task subscribed to watchdog");
+
     uint32_t task_delay_ms = LVGL_PORT_TASK_MAX_DELAY_MS; // Set initial task delay
     while (1) {
+        /* Feed watchdog BEFORE lv_timer_handler to prevent timeout */
+        esp_task_wdt_reset();
+
         if (lvgl_port_lock(-1)) { // Try to lock the LVGL mutex
             task_delay_ms = lv_timer_handler(); // Handle LVGL timer events
             lvgl_port_unlock(); // Unlock the mutex

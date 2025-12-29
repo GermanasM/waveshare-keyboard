@@ -32,6 +32,25 @@ class ConfigurationExporter {
         #   ^c = Ctrl+C   ^v = Ctrl+V   ^s = Ctrl+S
         #   Use ^ for Ctrl, @ for Alt, # for Shift
 
+        # ===== SECONDARY ACTION MODE =====
+        # Choose double-tap (tap twice quickly) or long-press (hold 500ms) for secondary action
+        # Uncomment ONE mode below (leave the other commented with #)
+        #
+        """
+
+        // Generate secondary action mode lines with only the selected mode uncommented
+        for mode in SecondaryActionMode.allCases {
+            let isSelected = mode == config.secondaryActionMode
+            if isSelected {
+                output += "[SECONDARY_ACTION \(mode.rawValue)]  # \(mode.description)\n"
+            } else {
+                output += "# [SECONDARY_ACTION \(mode.rawValue)]  # \(mode.description)\n"
+            }
+        }
+
+        output += "\n"
+
+        output += """
         # ===== THEME SELECTION =====
         # Uncomment ONE theme below to change button colors (leave others commented with #)
         # Custom colors (BG_COLOR/TEXT_COLOR) in button definitions override theme colors
@@ -41,9 +60,11 @@ class ConfigurationExporter {
         // Generate theme lines with only the selected theme uncommented
         for theme in ColorTheme.allCases {
             let isSelected = theme == config.theme
-            let prefix = isSelected ? "" : "# "
-            let comment = "# \(theme.displayName)"
-            output += "\(prefix)[THEME \(themeKeyword(theme))]\(String(repeating: " ", count: max(1, 14 - themeKeyword(theme).count)))\(comment)\n"
+            if isSelected {
+                output += "[THEME \(themeKeyword(theme))]  # \(theme.displayName)\n"
+            } else {
+                output += "# [THEME \(themeKeyword(theme))]  # \(theme.displayName)\n"
+            }
         }
 
         output += "\n"

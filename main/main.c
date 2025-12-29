@@ -57,17 +57,22 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(void);
  */
 static snippet_config_t snippet_config;
 static uint8_t current_page = 0;
+static lv_obj_t *main_container = NULL;      // Main UI container
 static lv_obj_t *button_grid[4][4];  // 4x4 grid of snippet buttons
 static lv_obj_t *page_nav_buttons[4];  // Page navigation buttons (1-4)
 
 /**
- * Double-tap detection
+ * Double-tap and long-press detection
  * Tracks last tap time for each button to detect double-taps
- * Timeout: 400ms between taps
+ * Timeout: 400ms between taps for double-tap
+ * Long-press threshold: 500ms
  */
 static uint32_t last_tap_time[4][4] = {0};
 static lv_timer_t *pending_tap_timers[4][4] = {NULL};
+static uint32_t press_start_time[4][4] = {0};
+static bool is_long_press_triggered[4][4] = {false};
 #define DOUBLE_TAP_MS 400
+#define LONG_PRESS_MS 500
 
 /**
  * Structure to pass button info to delayed single-tap timer
@@ -103,21 +108,22 @@ static void single_tap_timer_cb(lv_timer_t *timer)
 }
 
 /**
- * @brief Button click event handler with non-blocking double-tap detection
+ * @brief Button event handler with support for double-tap and long-press
  *
- * Uses LVGL timers instead of vTaskDelay to avoid blocking the event loop.
+ * Supports two modes based on configuration:
+ * - DOUBLE_TAP: Secondary action on second tap within 400ms
+ * - LONG_PRESS: Secondary action when button held for 500ms
  */
 static void btn_snippet_clicked(lv_event_t *e)
 {
-    if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
-        return;
-    }
-
+    lv_event_code_t code = lv_event_get_code(e);
     uint8_t row = (uint8_t)((uintptr_t)lv_event_get_user_data(e) >> 8);
     uint8_t col = (uint8_t)((uintptr_t)lv_event_get_user_data(e) & 0xFF);
 
     if (!bt_hid_kbd_is_connected()) {
-        ESP_LOGW(TAG, "Bluetooth not connected");
+        if (code == LV_EVENT_CLICKED) {
+            ESP_LOGW(TAG, "Bluetooth not connected");
+        }
         return;
     }
 
@@ -127,38 +133,78 @@ static void btn_snippet_clicked(lv_event_t *e)
     }
 
     uint32_t now = xTaskGetTickCount() * portTICK_PERIOD_MS;
-    uint32_t time_since_last = now - last_tap_time[row][col];
 
-    // Check if this is the second tap of a double-tap
-    if (pending_tap_timers[row][col] != NULL && time_since_last < DOUBLE_TAP_MS) {
-        // DOUBLE-TAP detected!
-        // Cancel the pending single-tap timer
-        lv_timer_del(pending_tap_timers[row][col]);
-        pending_tap_timers[row][col] = NULL;
-        last_tap_time[row][col] = 0;
-
-        // Send double-tap snippet immediately
-        const char *snippet = btn_cfg->double_tap_snippet[0] ? btn_cfg->double_tap_snippet : btn_cfg->snippet;
-        ESP_LOGI(TAG, "Double-tap: page=%d btn[%d,%d] snippet='%s'", current_page, row, col, snippet);
-        bt_hid_kbd_type_text(snippet);
-    } else {
-        // This is a FIRST tap - start timer for delayed single-tap
-        last_tap_time[row][col] = now;
-
-        // Cancel any existing timer for this button
-        if (pending_tap_timers[row][col] != NULL) {
-            lv_timer_del(pending_tap_timers[row][col]);
+    // LONG-PRESS MODE
+    if (snippet_config.secondary_action_mode == SECONDARY_ACTION_LONG_PRESS) {
+        if (code == LV_EVENT_PRESSED) {
+            // Button pressed - start tracking press time
+            press_start_time[row][col] = now;
+            is_long_press_triggered[row][col] = false;
+        }
+        else if (code == LV_EVENT_PRESSING) {
+            // Check if long press threshold reached (just mark it, don't send yet)
+            uint32_t press_duration = now - press_start_time[row][col];
+            if (!is_long_press_triggered[row][col] && press_duration >= LONG_PRESS_MS) {
+                // LONG-PRESS detected! Mark flag but wait for release to send
+                is_long_press_triggered[row][col] = true;
+                ESP_LOGI(TAG, "Long-press detected: page=%d btn[%d,%d] (will send on release)", current_page, row, col);
+            }
+        }
+        else if (code == LV_EVENT_RELEASED) {
+            // Button released - now send the appropriate action (only on RELEASED, not CLICKED to avoid duplicates)
+            if (is_long_press_triggered[row][col]) {
+                // Was a long-press - send secondary action
+                const char *snippet = btn_cfg->double_tap_snippet[0] ? btn_cfg->double_tap_snippet : btn_cfg->snippet;
+                ESP_LOGI(TAG, "Long-press action: page=%d btn[%d,%d] snippet='%s'", current_page, row, col, snippet);
+                bt_hid_kbd_type_text(snippet);
+            } else {
+                // Was a short-press - send primary action
+                ESP_LOGI(TAG, "Short-press: page=%d btn[%d,%d] snippet='%s'", current_page, row, col, btn_cfg->snippet);
+                bt_hid_kbd_type_text(btn_cfg->snippet);
+            }
+            press_start_time[row][col] = 0;
+            is_long_press_triggered[row][col] = false;
+        }
+    }
+    // DOUBLE-TAP MODE (original behavior)
+    else {
+        if (code != LV_EVENT_CLICKED) {
+            return;
         }
 
-        // Create data for timer callback
-        pending_tap_data_t *data = malloc(sizeof(pending_tap_data_t));
-        data->page = current_page;
-        data->row = row;
-        data->col = col;
+        uint32_t time_since_last = now - last_tap_time[row][col];
 
-        // Create one-shot timer to send single-tap after delay
-        pending_tap_timers[row][col] = lv_timer_create(single_tap_timer_cb, DOUBLE_TAP_MS, data);
-        lv_timer_set_repeat_count(pending_tap_timers[row][col], 1);
+        // Check if this is the second tap of a double-tap
+        if (pending_tap_timers[row][col] != NULL && time_since_last < DOUBLE_TAP_MS) {
+            // DOUBLE-TAP detected!
+            // Cancel the pending single-tap timer
+            lv_timer_del(pending_tap_timers[row][col]);
+            pending_tap_timers[row][col] = NULL;
+            last_tap_time[row][col] = 0;
+
+            // Send double-tap snippet immediately
+            const char *snippet = btn_cfg->double_tap_snippet[0] ? btn_cfg->double_tap_snippet : btn_cfg->snippet;
+            ESP_LOGI(TAG, "Double-tap: page=%d btn[%d,%d] snippet='%s'", current_page, row, col, snippet);
+            bt_hid_kbd_type_text(snippet);
+        } else {
+            // This is a FIRST tap - start timer for delayed single-tap
+            last_tap_time[row][col] = now;
+
+            // Cancel any existing timer for this button
+            if (pending_tap_timers[row][col] != NULL) {
+                lv_timer_del(pending_tap_timers[row][col]);
+            }
+
+            // Create data for timer callback
+            pending_tap_data_t *data = malloc(sizeof(pending_tap_data_t));
+            data->page = current_page;
+            data->row = row;
+            data->col = col;
+
+            // Create one-shot timer to send single-tap after delay
+            pending_tap_timers[row][col] = lv_timer_create(single_tap_timer_cb, DOUBLE_TAP_MS, data);
+            lv_timer_set_repeat_count(pending_tap_timers[row][col], 1);
+        }
     }
 }
 
@@ -257,11 +303,22 @@ static void ui_create_once_cb(lv_timer_t *t)
     uint32_t bg_color = snippet_config.bg_color ? snippet_config.bg_color : 0xF0F0F0;
     lv_obj_set_style_bg_color(scr, lv_color_hex(bg_color), 0);
 
+    /* Create main container for all UI elements (for brightness control) */
+    main_container = lv_obj_create(scr);
+    lv_obj_set_size(main_container, 800, 480);
+    lv_obj_set_pos(main_container, 0, 0);
+    lv_obj_set_style_bg_color(main_container, lv_color_hex(bg_color), 0);  // Match screen background
+    lv_obj_set_style_border_width(main_container, 0, 0);
+    lv_obj_clear_flag(main_container, LV_OBJ_FLAG_SCROLLABLE);
+
+    /* Note: Brightness setting is saved but not visually applied (RGB LCD has no backlight control) */
+    ESP_LOGI(TAG, "Brightness setting: %d%% (not applied - RGB LCD limitation)", snippet_config.brightness);
+
     /* ================================================================
      * BUTTON GRID CONTAINER (center of screen, moved up)
      * 4x4 grid of snippet buttons - takes most of the screen
      * ================================================================ */
-    lv_obj_t *cont = lv_obj_create(scr);
+    lv_obj_t *cont = lv_obj_create(main_container);
     lv_obj_set_size(cont, 800, 405);  // Full width, taller for bigger buttons
     lv_obj_set_pos(cont, 0, 0);  // Start at top (no status bar)
     lv_obj_set_style_bg_color(cont, lv_color_hex(bg_color), 0);  // Match screen background
@@ -333,9 +390,12 @@ static void ui_create_once_cb(lv_timer_t *t)
             /* Store button reference for page navigation updates */
             button_grid[row][col] = btn;
 
-            /* Add click event handler with row/col encoded in user_data (upper 8 bits = row, lower 8 bits = col) */
+            /* Add event handlers with row/col encoded in user_data (upper 8 bits = row, lower 8 bits = col) */
             uint16_t user_data = (row << 8) | col;
             lv_obj_add_event_cb(btn, btn_snippet_clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)user_data);
+            lv_obj_add_event_cb(btn, btn_snippet_clicked, LV_EVENT_PRESSED, (void *)(uintptr_t)user_data);
+            lv_obj_add_event_cb(btn, btn_snippet_clicked, LV_EVENT_PRESSING, (void *)(uintptr_t)user_data);
+            lv_obj_add_event_cb(btn, btn_snippet_clicked, LV_EVENT_RELEASED, (void *)(uintptr_t)user_data);
         }
     }
 
@@ -344,7 +404,7 @@ static void ui_create_once_cb(lv_timer_t *t)
      * Direct page selection buttons: 1, 2, 3, 4
      * Bigger buttons with more spacing to avoid wrong presses
      * ================================================================ */
-    lv_obj_t *nav_bar = lv_obj_create(scr);
+    lv_obj_t *nav_bar = lv_obj_create(main_container);
     lv_obj_set_size(nav_bar, 800, 75);  // Taller navigation bar
     lv_obj_set_pos(nav_bar, 0, 405);  // Bottom of screen (480 - 75 = 405)
     lv_obj_set_style_bg_color(nav_bar, lv_color_hex(bg_color), 0);  // Match screen background
@@ -387,6 +447,49 @@ static void ui_create_once_cb(lv_timer_t *t)
 }
 
 /**
+ * @brief SD Card hot-swap monitoring task
+ *
+ * Monitors SD card presence every 5 seconds. When card is removed and
+ * re-inserted, automatically reloads configuration from snippets.txt.
+ *
+ * @param pvParameters Pointer to sd_spi_config_t structure
+ */
+static void sd_monitor_task(void *pvParameters) {
+    sd_spi_config_t *sd_config = (sd_spi_config_t *)pvParameters;
+    bool was_present = snippet_config.sd_available;
+
+    ESP_LOGI(TAG, "SD card monitor started (checks every 5s for hot-swap)");
+
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(5000));  // Check every 5 seconds
+
+        bool is_present = snippet_config_check_card_present(&snippet_config);
+
+        // Card was removed
+        if (was_present && !is_present) {
+            ESP_LOGW(TAG, "SD card removed");
+            was_present = false;
+        }
+        // Card was inserted
+        else if (!was_present && !is_present) {
+            // Try to reload - card might be inserted now
+            if (snippet_config_reload(&snippet_config, sd_config)) {
+                ESP_LOGI(TAG, "SD card detected and configuration reloaded!");
+                was_present = true;
+
+                // TODO: Trigger UI update to refresh button labels from new config
+                // For now, user needs to switch pages to see updated buttons
+                ESP_LOGI(TAG, "Switch pages to see updated configuration");
+            }
+        }
+        // Card still present - check it's still accessible
+        else if (was_present && is_present) {
+            // All good, card still present
+        }
+    }
+}
+
+/**
  * @brief Application main entry point
  *
  * Initialization sequence (runs on CPU0 by default):
@@ -402,10 +505,46 @@ static void ui_create_once_cb(lv_timer_t *t)
  */
 void app_main(void)
 {
+    /* Reduce log verbosity for noisy components */
+    esp_log_level_set("boot", ESP_LOG_WARN);
+    esp_log_level_set("octal_psram", ESP_LOG_WARN);
+    esp_log_level_set("spi_flash", ESP_LOG_WARN);
+    esp_log_level_set("i2c", ESP_LOG_ERROR);  // Hide old driver warning
+    esp_log_level_set("sleep", ESP_LOG_WARN);
+    esp_log_level_set("cpu_start", ESP_LOG_WARN);
+    esp_log_level_set("heap_init", ESP_LOG_WARN);
+    esp_log_level_set("esp_psram", ESP_LOG_WARN);
+    esp_log_level_set("coexist", ESP_LOG_WARN);
+    esp_log_level_set("esp_image", ESP_LOG_WARN);
+    esp_log_level_set("MSPI Timing", ESP_LOG_WARN);
+    esp_log_level_set("mmu_psram", ESP_LOG_WARN);
+
     /* Log application info */
     const esp_app_desc_t *app = esp_app_get_description();
     ESP_LOGI(TAG, "APP=%s IDF=%s", app->project_name, esp_get_idf_version());
     ESP_LOGI(TAG, "BUILD=%s %s", app->date, app->time);
+
+    /* Check reset reason for crash detection */
+    esp_reset_reason_t reset_reason = esp_reset_reason();
+    const char *reason_str;
+    switch (reset_reason) {
+        case ESP_RST_UNKNOWN:   reason_str = "UNKNOWN"; break;
+        case ESP_RST_POWERON:   reason_str = "POWER_ON"; break;
+        case ESP_RST_SW:        reason_str = "SOFTWARE"; break;
+        case ESP_RST_PANIC:     reason_str = "PANIC/EXCEPTION"; break;
+        case ESP_RST_INT_WDT:   reason_str = "INTERRUPT_WDT"; break;
+        case ESP_RST_TASK_WDT:  reason_str = "TASK_WDT"; break;
+        case ESP_RST_WDT:       reason_str = "OTHER_WDT"; break;
+        case ESP_RST_DEEPSLEEP: reason_str = "DEEP_SLEEP"; break;
+        case ESP_RST_BROWNOUT:  reason_str = "BROWNOUT"; break;
+        case ESP_RST_SDIO:      reason_str = "SDIO"; break;
+        default:                reason_str = "OTHER"; break;
+    }
+    ESP_LOGI(TAG, "Reset reason: %s", reason_str);
+    if (reset_reason == ESP_RST_PANIC || reset_reason == ESP_RST_INT_WDT ||
+        reset_reason == ESP_RST_TASK_WDT || reset_reason == ESP_RST_WDT) {
+        ESP_LOGW(TAG, "*** CRASH DETECTED - Previous run ended abnormally ***");
+    }
 
     /* ================================================================
      * STEP 0: Initialize NVS (Non-Volatile Storage)
@@ -434,7 +573,7 @@ void app_main(void)
      * Falls back to default 0-9 keyboard if SD unavailable
      * ================================================================ */
     ESP_LOGI(TAG, "Init SD card");
-    sd_spi_config_t sd_config = {
+    static sd_spi_config_t sd_config = {  // Static so monitoring task can access it
         .mosi = SD_MOSI_PIN,
         .miso = SD_MISO_PIN,
         .clk = SD_CLK_PIN,
@@ -446,6 +585,10 @@ void app_main(void)
     } else {
         ESP_LOGW(TAG, "SD card not available, using default snippets (0-9 keyboard)");
     }
+
+    /* Start SD card hot-swap monitoring task on CPU0 (I/O core) */
+    xTaskCreatePinnedToCore(sd_monitor_task, "sd_monitor", 4096, &sd_config, 1, NULL, 0);
+    ESP_LOGI(TAG, "SD hot-swap monitor started");
 
     /* ================================================================
      * STEP 3: Initialize Bluetooth HID keyboard

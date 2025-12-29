@@ -51,6 +51,14 @@ typedef enum {
 } ColorTheme;
 
 /**
+ * @brief Secondary action trigger mode
+ */
+typedef enum {
+    SECONDARY_ACTION_DOUBLE_TAP = 0,
+    SECONDARY_ACTION_LONG_PRESS = 1
+} SecondaryActionMode;
+
+/**
  * @brief Button configuration structure
  */
 typedef struct {
@@ -90,6 +98,8 @@ typedef struct {
     uint32_t bg_color;          // Background color (0 = light gray default)
     uint32_t nav_active_color;  // Active navigation button color
     uint32_t nav_inactive_color; // Inactive navigation button color
+    SecondaryActionMode secondary_action_mode; // Double-tap or long-press for secondary function
+    uint8_t brightness;         // Screen brightness (0-100%)
 } snippet_config_t;
 
 /**
@@ -163,5 +173,20 @@ uint32_t snippet_config_get_theme_color(const snippet_config_t *config, uint8_t 
  * @return Text color (0xFFFFFF for white, 0x000000 for black)
  */
 uint32_t snippet_config_get_auto_text_color(uint32_t bg_color);
+
+/**
+ * @brief Reload configuration from SD card (for hot-swap support)
+ * @param config Configuration structure
+ * @param spi_config SPI pin configuration
+ * @return true if reload successful, false if card not available
+ */
+bool snippet_config_reload(snippet_config_t *config, const sd_spi_config_t *spi_config);
+
+/**
+ * @brief Check if SD card is still present and accessible
+ * @param config Configuration structure
+ * @return true if card is present and responsive
+ */
+bool snippet_config_check_card_present(snippet_config_t *config);
 
 #endif // SD_CONFIG_H

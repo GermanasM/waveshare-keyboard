@@ -23,6 +23,16 @@ struct ContentView: View {
                         .font(.title2)
                         .fontWeight(.bold)
                     Spacer()
+
+                    Picker("Secondary Action", selection: $config.secondaryActionMode) {
+                        ForEach(SecondaryActionMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 150)
+                    .help(config.secondaryActionMode.description)
+
                     Picker("Theme", selection: $config.theme) {
                         ForEach(ColorTheme.allCases) { theme in
                             Text(theme.displayName).tag(theme)
