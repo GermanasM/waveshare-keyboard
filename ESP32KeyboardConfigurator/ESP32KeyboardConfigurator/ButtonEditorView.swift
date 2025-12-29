@@ -22,6 +22,8 @@ struct ButtonEditorView: View {
     @State private var useCustomBg = false
     @State private var useCustomText = false
     @State private var copiedButton: ButtonConfig?
+    @State private var copiedFormat: (bgColor: Color?, textColor: Color?)? = nil
+    @State private var showSavedIndicator = false
 
     var body: some View {
         ScrollView {
@@ -29,12 +31,29 @@ struct ButtonEditorView: View {
                 // Header with navigation
                 HStack {
                     VStack(alignment: .leading) {
-                        Text("Edit Button")
-                            .font(.title2)
-                            .fontWeight(.bold)
+                        HStack {
+                            Text("Edit Button")
+                                .font(.title2)
+                                .fontWeight(.bold)
+
+                            if showSavedIndicator {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundColor(.green)
+                                    Text("Saved")
+                                        .font(.caption)
+                                        .foregroundColor(.green)
+                                }
+                                .transition(.opacity)
+                            }
+                        }
 
                         Text("Page \(page + 1), Row \(row + 1), Column \(col + 1)")
                             .font(.subheadline)
+                            .foregroundColor(.secondary)
+
+                        Text("Changes are saved automatically")
+                            .font(.caption)
                             .foregroundColor(.secondary)
                     }
 
@@ -82,6 +101,28 @@ struct ButtonEditorView: View {
                     .buttonStyle(.bordered)
                     .disabled(ButtonClipboard.shared.copiedButton == nil)
                     .help("Paste button configuration")
+                }
+
+                // Format Painter buttons
+                HStack(spacing: 12) {
+                    Button(action: pickFormat) {
+                        Label("Pick Format", systemImage: "eyedropper")
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Copy colors from this button")
+
+                    Button(action: applyFormat) {
+                        Label("Apply Format", systemImage: "paintbrush")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(copiedFormat == nil)
+                    .help("Paste colors to this button")
+
+                    if copiedFormat != nil {
+                        Text("Format ready")
+                            .font(.caption)
+                            .foregroundColor(.green)
+                    }
                 }
 
                 Divider()
@@ -246,6 +287,18 @@ struct ButtonEditorView: View {
             textColor: useCustomText ? customTextColor : nil
         )
         config.setButton(page: page, row: row, col: col, button: button)
+
+        // Show saved indicator
+        withAnimation {
+            showSavedIndicator = true
+        }
+
+        // Hide after 1.5 seconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            withAnimation {
+                showSavedIndicator = false
+            }
+        }
     }
 
     private func clearButton() {
@@ -275,6 +328,61 @@ struct ButtonEditorView: View {
             useCustomBg = copied.bgColor != nil
             useCustomText = copied.textColor != nil
             saveButton()
+        }
+    }
+
+    // MARK: - Format Painter Methods
+
+    private func pickFormat() {
+        // Copy only the colors from the current button
+        // Store both the colors AND whether custom colors are enabled
+        copiedFormat = (
+            bgColor: useCustomBg ? customBgColor : nil,
+            textColor: useCustomText ? customTextColor : nil
+        )
+    }
+
+    private func applyFormat() {
+        // Apply only the colors to the current button
+        // This will NOT change the label, snippet, or doubleTapSnippet
+        guard let format = copiedFormat else { return }
+
+        // Get the current button to preserve its content
+        guard let currentButton = config.getButton(page: page, row: row, col: col) else { return }
+
+        // Create a new button with the current content but with new colors
+        let updatedButton = ButtonConfig(
+            label: currentButton.label,
+            snippet: currentButton.snippet,
+            doubleTapSnippet: currentButton.doubleTapSnippet,
+            bgColor: format.bgColor,
+            textColor: format.textColor
+        )
+
+        // Update the configuration directly
+        config.setButton(page: page, row: row, col: col, button: updatedButton)
+
+        // CRITICAL: Reload ALL state variables from the updated button
+        // This ensures label/snippet/doubleTapSnippet match what's in config
+        // and prevents stale state from overwriting content on next edit
+        label = updatedButton.label
+        snippet = updatedButton.snippet
+        doubleTapSnippet = updatedButton.doubleTapSnippet
+        customBgColor = format.bgColor
+        customTextColor = format.textColor
+        useCustomBg = format.bgColor != nil
+        useCustomText = format.textColor != nil
+
+        // Show saved indicator
+        withAnimation {
+            showSavedIndicator = true
+        }
+
+        // Hide after 1.5 seconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            withAnimation {
+                showSavedIndicator = false
+            }
         }
     }
 

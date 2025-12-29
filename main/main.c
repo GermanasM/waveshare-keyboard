@@ -54,6 +54,7 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(void);
  * - snippet_config: Loaded snippet configuration from SD card (or defaults)
  * - current_page: Currently displayed page (0-3)
  * - button_grid: Array of button objects for quick access
+ * - sd_config: SD card SPI configuration (needed for reload)
  */
 static snippet_config_t snippet_config;
 static uint8_t current_page = 0;
@@ -61,18 +62,28 @@ static lv_obj_t *main_container = NULL;      // Main UI container
 static lv_obj_t *button_grid[5][4];  // 5x4 grid of snippet buttons
 static lv_obj_t *page_nav_buttons[4];  // Page navigation buttons (1-4)
 
+/* SD card configuration - global so reload button can access it */
+sd_spi_config_t sd_config = {
+    .mosi = SD_MOSI_PIN,
+    .miso = SD_MISO_PIN,
+    .clk = SD_CLK_PIN,
+    .cs = SD_CS_PIN
+};
+
 /**
  * Double-tap and long-press detection
  * Tracks last tap time for each button to detect double-taps
  * Timeout: 400ms between taps for double-tap
  * Long-press threshold: 500ms
  */
-static uint32_t last_tap_time[4][4] = {0};
-static lv_timer_t *pending_tap_timers[4][4] = {NULL};
-static uint32_t press_start_time[4][4] = {0};
-static bool is_long_press_triggered[4][4] = {false};
+static uint32_t last_tap_time[5][4] = {0};
+static lv_timer_t *pending_tap_timers[5][4] = {NULL};
+static uint32_t press_start_time[5][4] = {0};
+static bool is_long_press_triggered[5][4] = {false};
 #define DOUBLE_TAP_MS 400
 #define LONG_PRESS_MS 500
+
+/* Forward declarations - none needed */
 
 /**
  * Screen sleep state
@@ -394,12 +405,12 @@ static void ui_create_once_cb(lv_timer_t *t)
      * 5x4 grid of snippet buttons - takes most of the screen
      * ================================================================ */
     lv_obj_t *cont = lv_obj_create(main_container);
-    lv_obj_set_size(cont, 800, 370);  // Full width, height 370 for more spacious button grid
+    lv_obj_set_size(cont, 800, 390);  // Full width, height 390 (extra 20px from nav bar)
     lv_obj_set_pos(cont, 0, 0);  // Start at very top, no margins
     lv_obj_set_style_bg_color(cont, lv_color_hex(bg_color), 0);  // Match screen background
     lv_obj_set_style_border_width(cont, 0, 0);  // No border
     lv_obj_set_style_pad_all(cont, 5, 0);
-    lv_obj_set_style_pad_row(cont, 4, 0);      // Spacing between rows
+    lv_obj_set_style_pad_row(cont, 6, 0);      // Spacing between rows (increased from 4 to 6)
     lv_obj_set_style_pad_column(cont, 4, 0);   // Spacing between columns
     lv_obj_clear_flag(cont, LV_OBJ_FLAG_SCROLLABLE);  // Disable scrolling
 
@@ -523,17 +534,17 @@ static void ui_create_once_cb(lv_timer_t *t)
      * Create directly on screen to avoid any clipping issues
      * ================================================================ */
     lv_obj_t *nav_bar = lv_obj_create(scr);
-    lv_obj_set_size(nav_bar, 800, 110);  // Nav bar: 110px tall to fit within screen
-    lv_obj_set_pos(nav_bar, 0, 370);  // Start at y=370 (after button grid), ends at y=479 (within bounds!)
+    lv_obj_set_size(nav_bar, 800, 90);  // Nav bar: 90px tall (reduced from 110px)
+    lv_obj_set_pos(nav_bar, 0, 390);  // Start at y=390 (after button grid), ends at y=479 (within bounds!)
     lv_obj_set_style_bg_color(nav_bar, lv_color_hex(bg_color), 0);  // Use configured background color
     lv_obj_set_style_border_width(nav_bar, 0, 0);  // No border
-    lv_obj_set_style_pad_all(nav_bar, 15, 0);  // Padding
+    lv_obj_set_style_pad_all(nav_bar, 12, 0);  // Padding (reduced from 15 to 12)
     lv_obj_set_style_bg_opa(nav_bar, LV_OPA_COVER, 0);  // Fully opaque
     lv_obj_clear_flag(nav_bar, LV_OBJ_FLAG_SCROLLABLE);  // Disable scrolling
     lv_obj_set_flex_flow(nav_bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(nav_bar, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);  // Even spacing
 
-    ESP_LOGI(TAG, "Navigation bar created at y=370, height=110 (ends at y=479 - WITHIN screen bounds!)");
+    ESP_LOGI(TAG, "Navigation bar created at y=390, height=90 (ends at y=479 - WITHIN screen bounds!)");
 
     /* Get navigation button colors from config */
     uint32_t nav_active = snippet_config.nav_active_color ? snippet_config.nav_active_color : 0x2196F3;
@@ -543,7 +554,7 @@ static void ui_create_once_cb(lv_timer_t *t)
     const char *page_labels[] = {"1", "2", "3", "4"};
     for (int i = 0; i < MAX_PAGES; i++) {
         lv_obj_t *btn_page = lv_btn_create(nav_bar);
-        lv_obj_set_size(btn_page, 80, 50);  // Much bigger buttons (was 60x35)
+        lv_obj_set_size(btn_page, 80, 45);  // Nav buttons sized for smaller nav bar
 
         /* Highlight current page with themed color */
         uint32_t nav_bg_color = (i == current_page) ? nav_active : nav_inactive;
@@ -601,49 +612,6 @@ static void sleep_monitor_task(void *pvParameters) {
 
         if (inactivity_ms >= timeout_ms) {
             screen_sleep();
-        }
-    }
-}
-
-/**
- * @brief SD Card hot-swap monitoring task
- *
- * Monitors SD card presence every 5 seconds. When card is removed and
- * re-inserted, automatically reloads configuration from snippets.txt.
- *
- * @param pvParameters Pointer to sd_spi_config_t structure
- */
-static void sd_monitor_task(void *pvParameters) {
-    sd_spi_config_t *sd_config = (sd_spi_config_t *)pvParameters;
-    bool was_present = snippet_config.sd_available;
-
-    ESP_LOGI(TAG, "SD card monitor started (checks every 5s for hot-swap)");
-
-    while (1) {
-        vTaskDelay(pdMS_TO_TICKS(5000));  // Check every 5 seconds
-
-        bool is_present = snippet_config_check_card_present(&snippet_config);
-
-        // Card was removed
-        if (was_present && !is_present) {
-            ESP_LOGW(TAG, "SD card removed");
-            was_present = false;
-        }
-        // Card was inserted
-        else if (!was_present && !is_present) {
-            // Try to reload - card might be inserted now
-            if (snippet_config_reload(&snippet_config, sd_config)) {
-                ESP_LOGI(TAG, "SD card detected and configuration reloaded!");
-                was_present = true;
-
-                // TODO: Trigger UI update to refresh button labels from new config
-                // For now, user needs to switch pages to see updated buttons
-                ESP_LOGI(TAG, "Switch pages to see updated configuration");
-            }
-        }
-        // Card still present - check it's still accessible
-        else if (was_present && is_present) {
-            // All good, card still present
         }
     }
 }
@@ -730,14 +698,9 @@ void app_main(void)
      * STEP 2: Initialize SD card and load snippet configuration
      * Runs on CPU0 (I/O core)
      * Falls back to default 0-9 keyboard if SD unavailable
+     * Note: Power cycle the device to reload configuration from SD card
      * ================================================================ */
     ESP_LOGI(TAG, "Init SD card");
-    static sd_spi_config_t sd_config = {  // Static so monitoring task can access it
-        .mosi = SD_MOSI_PIN,
-        .miso = SD_MISO_PIN,
-        .clk = SD_CLK_PIN,
-        .cs = SD_CS_PIN
-    };
 
     if (snippet_config_init(&snippet_config, &sd_config, SD_MOUNT_POINT)) {
         ESP_LOGI(TAG, "SD card initialized, snippets loaded from file");
@@ -745,9 +708,7 @@ void app_main(void)
         ESP_LOGW(TAG, "SD card not available, using default snippets (0-9 keyboard)");
     }
 
-    /* Start SD card hot-swap monitoring task on CPU0 (I/O core) */
-    xTaskCreatePinnedToCore(sd_monitor_task, "sd_monitor", 4096, &sd_config, 1, NULL, 0);
-    ESP_LOGI(TAG, "SD hot-swap monitor started");
+    ESP_LOGI(TAG, "Power cycle device to reload configuration from SD card");
 
     /* Start screen sleep monitoring task on CPU0 (I/O core) */
     xTaskCreatePinnedToCore(sleep_monitor_task, "sleep_monitor", 2048, NULL, 1, NULL, 0);
