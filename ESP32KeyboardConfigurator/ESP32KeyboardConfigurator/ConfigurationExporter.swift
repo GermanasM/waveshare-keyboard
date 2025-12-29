@@ -90,11 +90,11 @@ class ConfigurationExporter {
             output += "\n[PAGE \(pageIndex + 1)]\n"
 
             let page = config.pages[pageIndex]
-            for buttonIndex in 0..<16 {
+            for buttonIndex in 0..<20 {
                 let button = page.buttons[buttonIndex]
 
                 // IMPORTANT: Export ALL buttons in order, even empty ones
-                // The ESP32 expects all 16 buttons to maintain grid positions
+                // The ESP32 expects all 20 buttons to maintain grid positions
 
                 // Escape the snippet strings
                 let escapedSnippet = escapeForExport(button.snippet)

@@ -194,7 +194,7 @@ bool snippet_config_load(snippet_config_t *config) {
 
     /* Parser state */
     int current_page = -1;      // Current page being parsed (-1 = no page yet)
-    int button_index = 0;       // Button index within current page (0-15)
+    int button_index = 0;       // Button index within current page (0-19)
     char line[512];             // Line buffer
 
     /* Read and parse file line by line */
@@ -323,9 +323,8 @@ bool snippet_config_load(snippet_config_t *config) {
 
         /* Parse button configuration line if we're in a valid page */
         if (current_page >= 0 && button_index < BUTTONS_PER_PAGE) {
-            if (parse_line(trimmed, &config->pages[current_page].buttons[button_index])) {
-                button_index++;  // Move to next button slot
-            }
+            parse_line(trimmed, &config->pages[current_page].buttons[button_index]);
+            button_index++;  // Always move to next button slot (even if parse failed - maintains grid position)
         }
     }
 
@@ -539,21 +538,21 @@ int snippet_config_process_escapes(const char* input, char* output, size_t max_l
 /**
  * @brief Get button configuration by page, row, and column
  *
- * Retrieves button configuration from the 4x4 grid on a specific page.
+ * Retrieves button configuration from the 5x4 grid on a specific page.
  *
  * @param config Configuration structure
  * @param page Page number (0-3)
- * @param row Row number (0-3)
+ * @param row Row number (0-4)
  * @param col Column number (0-3)
  * @return Pointer to button configuration, or NULL if invalid parameters
  */
 const ButtonConfig* snippet_config_get_button(const snippet_config_t *config, uint8_t page, uint8_t row, uint8_t col) {
     /* Validate parameters */
-    if (!config || page >= MAX_PAGES || row >= 4 || col >= 4) {
+    if (!config || page >= MAX_PAGES || row >= 5 || col >= 4) {
         return NULL;
     }
 
-    /* Convert row/col to linear index (0-15) */
+    /* Convert row/col to linear index (0-19 for 5x4 grid) */
     uint8_t index = row * 4 + col;
     return &config->pages[page].buttons[index];
 }
@@ -603,12 +602,13 @@ bool snippet_config_is_sd_available(const snippet_config_t *config) {
 static void load_defaults(snippet_config_t *config) {
     if (!config) return;
 
-    /* Define default 4x4 layout */
-    const char *labels[16] = {
+    /* Define default 5x4 layout */
+    const char *labels[20] = {
         "1", "2", "3", "4",     // Row 0
         "5", "6", "7", "8",     // Row 1
         "9", "0", "-", "=",     // Row 2
-        "+", "*", "/", "."      // Row 3
+        "+", "*", "/", ".",     // Row 3
+        "(", ")", "[", "]"      // Row 4 - new row with brackets
     };
 
     /* Page 1: Create calculator-style keyboard layout */
@@ -649,23 +649,23 @@ static void load_defaults(snippet_config_t *config) {
 
 /**
  * @brief Color theme definitions
- * Each theme provides 4 colors for the 4 rows of buttons
+ * Each theme provides 5 colors for the 5 rows of buttons
  */
-static const uint32_t theme_colors[THEME_COUNT][4] = {
+static const uint32_t theme_colors[THEME_COUNT][5] = {
     // THEME_BLUE - Professional blue gradient
-    {0x2196F3, 0x42A5F5, 0x64B5F6, 0x90CAF9},
+    {0x2196F3, 0x42A5F5, 0x64B5F6, 0x90CAF9, 0xBBDEFB},
     // THEME_GREEN - Nature green gradient
-    {0x4CAF50, 0x66BB6A, 0x81C784, 0xA5D6A7},
+    {0x4CAF50, 0x66BB6A, 0x81C784, 0xA5D6A7, 0xC8E6C9},
     // THEME_ORANGE - Warm orange gradient
-    {0xFF9800, 0xFFA726, 0xFFB74D, 0xFFCC80},
+    {0xFF9800, 0xFFA726, 0xFFB74D, 0xFFCC80, 0xFFE0B2},
     // THEME_PURPLE - Royal purple gradient
-    {0x9C27B0, 0xAB47BC, 0xBA68C8, 0xCE93D8},
+    {0x9C27B0, 0xAB47BC, 0xBA68C8, 0xCE93D8, 0xE1BEE7},
     // THEME_RED - Bold red gradient
-    {0xF44336, 0xE57373, 0xEF5350, 0xE57373},
+    {0xF44336, 0xE57373, 0xEF5350, 0xEF9A9A, 0xFFCDD2},
     // THEME_TEAL - Modern teal gradient
-    {0x009688, 0x26A69A, 0x4DB6AC, 0x80CBC4},
+    {0x009688, 0x26A69A, 0x4DB6AC, 0x80CBC4, 0xB2DFDB},
     // THEME_CUSTOM - Will use button-specific colors
-    {0x607D8B, 0x78909C, 0x90A4AE, 0xB0BEC5}
+    {0x607D8B, 0x78909C, 0x90A4AE, 0xB0BEC5, 0xCFD8DC}
 };
 
 /**
@@ -674,11 +674,11 @@ static const uint32_t theme_colors[THEME_COUNT][4] = {
  * Returns the appropriate color from the selected theme for the given row.
  *
  * @param config Configuration structure
- * @param row Button row (0-3)
+ * @param row Button row (0-4)
  * @return RGB color value (0xRRGGBB)
  */
 uint32_t snippet_config_get_theme_color(const snippet_config_t *config, uint8_t row) {
-    if (!config || row >= 4) {
+    if (!config || row >= 5) {
         return 0x2196F3;  // Default blue
     }
 

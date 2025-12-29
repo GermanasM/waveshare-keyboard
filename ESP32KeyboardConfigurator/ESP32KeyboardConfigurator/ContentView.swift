@@ -70,9 +70,9 @@ struct ContentView: View {
                 }
                 .padding(.bottom, 16)
 
-                // Button grid (4x4)
+                // Button grid (5x4)
                 VStack(spacing: 8) {
-                    ForEach(0..<4) { row in
+                    ForEach(0..<5) { row in
                         HStack(spacing: 8) {
                             ForEach(0..<4) { col in
                                 ButtonPreview(

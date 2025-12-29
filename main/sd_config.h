@@ -20,7 +20,7 @@
 
 // Configuration constants
 #define MAX_PAGES 4
-#define BUTTONS_PER_PAGE 16
+#define BUTTONS_PER_PAGE 20  // 5x4 grid
 #define MAX_LABEL_LEN 16
 #define MAX_SNIPPET_LEN 256
 #define CONFIG_FILENAME "/snippets.txt"

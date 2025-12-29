@@ -57,19 +57,19 @@ enum ColorTheme: String, CaseIterable, Identifiable {
     var colors: [Color] {
         switch self {
         case .blue:
-            return [Color(hex: "2196F3"), Color(hex: "42A5F5"), Color(hex: "64B5F6"), Color(hex: "90CAF9")]
+            return [Color(hex: "2196F3"), Color(hex: "42A5F5"), Color(hex: "64B5F6"), Color(hex: "90CAF9"), Color(hex: "BBDEFB")]
         case .green:
-            return [Color(hex: "4CAF50"), Color(hex: "66BB6A"), Color(hex: "81C784"), Color(hex: "A5D6A7")]
+            return [Color(hex: "4CAF50"), Color(hex: "66BB6A"), Color(hex: "81C784"), Color(hex: "A5D6A7"), Color(hex: "C8E6C9")]
         case .orange:
-            return [Color(hex: "FF9800"), Color(hex: "FFA726"), Color(hex: "FFB74D"), Color(hex: "FFCC80")]
+            return [Color(hex: "FF9800"), Color(hex: "FFA726"), Color(hex: "FFB74D"), Color(hex: "FFCC80"), Color(hex: "FFE0B2")]
         case .purple:
-            return [Color(hex: "9C27B0"), Color(hex: "AB47BC"), Color(hex: "BA68C8"), Color(hex: "CE93D8")]
+            return [Color(hex: "9C27B0"), Color(hex: "AB47BC"), Color(hex: "BA68C8"), Color(hex: "CE93D8"), Color(hex: "E1BEE7")]
         case .red:
-            return [Color(hex: "F44336"), Color(hex: "E57373"), Color(hex: "EF5350"), Color(hex: "E57373")]
+            return [Color(hex: "F44336"), Color(hex: "E57373"), Color(hex: "EF5350"), Color(hex: "EF9A9A"), Color(hex: "FFCDD2")]
         case .teal:
-            return [Color(hex: "009688"), Color(hex: "26A69A"), Color(hex: "4DB6AC"), Color(hex: "80CBC4")]
+            return [Color(hex: "009688"), Color(hex: "26A69A"), Color(hex: "4DB6AC"), Color(hex: "80CBC4"), Color(hex: "B2DFDB")]
         case .custom:
-            return [Color(hex: "607D8B"), Color(hex: "78909C"), Color(hex: "90A4AE"), Color(hex: "B0BEC5")]
+            return [Color(hex: "607D8B"), Color(hex: "78909C"), Color(hex: "90A4AE"), Color(hex: "B0BEC5"), Color(hex: "CFD8DC")]
         }
     }
 }
@@ -125,7 +125,7 @@ struct PageConfig: Identifiable, Codable {
     var buttons: [ButtonConfig]
 
     init() {
-        self.buttons = Array(repeating: ButtonConfig(), count: 16)
+        self.buttons = Array(repeating: ButtonConfig(), count: 20)
     }
 }
 
@@ -152,7 +152,7 @@ class KeyboardConfig: ObservableObject {
     }
 
     func getButton(page: Int, row: Int, col: Int) -> ButtonConfig? {
-        guard page >= 0 && page < 4 && row >= 0 && row < 4 && col >= 0 && col < 4 else {
+        guard page >= 0 && page < 4 && row >= 0 && row < 5 && col >= 0 && col < 4 else {
             return nil
         }
         let index = row * 4 + col
@@ -160,7 +160,7 @@ class KeyboardConfig: ObservableObject {
     }
 
     func setButton(page: Int, row: Int, col: Int, button: ButtonConfig) {
-        guard page >= 0 && page < 4 && row >= 0 && row < 4 && col >= 0 && col < 4 else {
+        guard page >= 0 && page < 4 && row >= 0 && row < 5 && col >= 0 && col < 4 else {
             return
         }
         let index = row * 4 + col
@@ -168,7 +168,7 @@ class KeyboardConfig: ObservableObject {
     }
 
     func getThemeColor(row: Int) -> Color {
-        guard row >= 0 && row < 4 else {
+        guard row >= 0 && row < 5 else {
             return Color(hex: "2196F3")
         }
         return theme.colors[row]

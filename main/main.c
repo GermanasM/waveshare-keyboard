@@ -58,7 +58,7 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init(void);
 static snippet_config_t snippet_config;
 static uint8_t current_page = 0;
 static lv_obj_t *main_container = NULL;      // Main UI container
-static lv_obj_t *button_grid[4][4];  // 4x4 grid of snippet buttons
+static lv_obj_t *button_grid[5][4];  // 5x4 grid of snippet buttons
 static lv_obj_t *page_nav_buttons[4];  // Page navigation buttons (1-4)
 
 /**
@@ -236,7 +236,7 @@ static void btn_page_select_clicked(lv_event_t *e)
     ESP_LOGI(TAG, "Switched to page: %d", current_page);
 
     /* Update all button labels AND colors for the new page */
-    for (int row = 0; row < 4; row++) {
+    for (int row = 0; row < 5; row++) {
         for (int col = 0; col < 4; col++) {
             const ButtonConfig *btn_cfg = snippet_config_get_button(&snippet_config, current_page, row, col);
             lv_obj_t *btn = button_grid[row][col];
@@ -348,7 +348,7 @@ static void screen_touch_event(lv_event_t *e)
  * @brief Create main UI (one-time LVGL timer callback)
  *
  * Builds the complete UI layout:
- * - 4x4 grid of snippet buttons spanning most of screen height
+ * - 5x4 grid of snippet buttons spanning most of screen height
  * - Larger navigation buttons (1-4) at bottom with better spacing
  *
  * Called once from LVGL task context, then deletes itself.
@@ -372,6 +372,8 @@ static void ui_create_once_cb(lv_timer_t *t)
     lv_obj_set_style_bg_color(main_container, lv_color_hex(bg_color), 0);  // Match screen background
     lv_obj_set_style_border_width(main_container, 0, 0);
     lv_obj_clear_flag(main_container, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_clip_corner(main_container, false, 0);  // Don't clip children
+    lv_obj_set_style_pad_all(main_container, 0, 0);  // No padding to avoid clipping
 
     /* Add global touch event handler for sleep/wake functionality */
     lv_obj_add_event_cb(scr, screen_touch_event, LV_EVENT_PRESSED, NULL);
@@ -389,31 +391,38 @@ static void ui_create_once_cb(lv_timer_t *t)
 
     /* ================================================================
      * BUTTON GRID CONTAINER (center of screen, moved up)
-     * 4x4 grid of snippet buttons - takes most of the screen
+     * 5x4 grid of snippet buttons - takes most of the screen
      * ================================================================ */
     lv_obj_t *cont = lv_obj_create(main_container);
-    lv_obj_set_size(cont, 800, 405);  // Full width, taller for bigger buttons
-    lv_obj_set_pos(cont, 0, 0);  // Start at top (no status bar)
+    lv_obj_set_size(cont, 800, 370);  // Full width, height 370 for more spacious button grid
+    lv_obj_set_pos(cont, 0, 0);  // Start at very top, no margins
     lv_obj_set_style_bg_color(cont, lv_color_hex(bg_color), 0);  // Match screen background
     lv_obj_set_style_border_width(cont, 0, 0);  // No border
     lv_obj_set_style_pad_all(cont, 5, 0);
-    lv_obj_set_style_pad_row(cont, 5, 0);      // Vertical spacing
-    lv_obj_set_style_pad_column(cont, 5, 0);   // Horizontal spacing
+    lv_obj_set_style_pad_row(cont, 4, 0);      // Spacing between rows
+    lv_obj_set_style_pad_column(cont, 4, 0);   // Spacing between columns
+    lv_obj_clear_flag(cont, LV_OBJ_FLAG_SCROLLABLE);  // Disable scrolling
 
     lv_obj_set_layout(cont, LV_LAYOUT_GRID);
 
-    /* Define grid template: 4 equal columns × 4 rows using flexible sizing */
+    /* Define grid template: 4 equal columns × 5 rows using flexible sizing */
     static lv_coord_t col_dsc[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-    static lv_coord_t row_dsc[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+    static lv_coord_t row_dsc[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
     lv_obj_set_grid_dsc_array(cont, col_dsc, row_dsc);
 
-    /* Create 4x4 button grid (16 buttons total) */
-    for (int row = 0; row < 4; row++) {
+    /* Create 5x4 button grid (20 buttons total) */
+    ESP_LOGI(TAG, "Creating 5x4 button grid (20 buttons)...");
+    for (int row = 0; row < 5; row++) {
         for (int col = 0; col < 4; col++) {
             /* Create button and position in grid */
             lv_obj_t *btn = lv_btn_create(cont);
             lv_obj_set_grid_cell(btn, LV_GRID_ALIGN_STRETCH, col, 1,
                                      LV_GRID_ALIGN_STRETCH, row, 1);
+
+            /* Log button creation for debugging (especially row 4 - the 5th row) */
+            if (row == 4) {
+                ESP_LOGI(TAG, "Created button at row=4 (5th row), col=%d", col);
+            }
 
             /* Get button configuration from SD config for current page */
             const ButtonConfig *btn_cfg = snippet_config_get_button(&snippet_config, current_page, row, col);
@@ -460,8 +469,22 @@ static void ui_create_once_cb(lv_timer_t *t)
 
             lv_obj_center(label);
 
+            /* Log label content for row 4 buttons to verify they have text */
+            if (row == 4) {
+                ESP_LOGI(TAG, "Row 4, Col %d label: '%s'", col, btn_cfg && btn_cfg->label[0] ? btn_cfg->label : "(empty)");
+            }
+
             /* Store button reference for page navigation updates */
             button_grid[row][col] = btn;
+
+            /* Log actual button position and size after grid layout (especially for row 4) */
+            if (row == 4) {
+                lv_coord_t x = lv_obj_get_x(btn);
+                lv_coord_t y = lv_obj_get_y(btn);
+                lv_coord_t width = lv_obj_get_width(btn);
+                lv_coord_t height = lv_obj_get_height(btn);
+                ESP_LOGI(TAG, "Row 4, Col %d position: x=%d, y=%d, width=%d, height=%d", col, x, y, width, height);
+            }
 
             /* Add event handlers with row/col encoded in user_data (upper 8 bits = row, lower 8 bits = col) */
             uint16_t user_data = (row << 8) | col;
@@ -472,19 +495,45 @@ static void ui_create_once_cb(lv_timer_t *t)
         }
     }
 
+    ESP_LOGI(TAG, "Button grid creation complete: 5 rows x 4 cols = 20 buttons total");
+
+    /* Force LVGL to update layout and check actual positions */
+    lv_obj_update_layout(cont);
+
+    /* Log container dimensions to verify */
+    lv_coord_t cont_width = lv_obj_get_width(cont);
+    lv_coord_t cont_height = lv_obj_get_height(cont);
+    ESP_LOGI(TAG, "Button container dimensions: width=%d, height=%d", cont_width, cont_height);
+
+    /* Now check row 4 button positions after layout update */
+    for (int col = 0; col < 4; col++) {
+        lv_obj_t *btn = button_grid[4][col];
+        lv_coord_t x = lv_obj_get_x(btn);
+        lv_coord_t y = lv_obj_get_y(btn);
+        lv_coord_t width = lv_obj_get_width(btn);
+        lv_coord_t height = lv_obj_get_height(btn);
+        ESP_LOGI(TAG, "AFTER LAYOUT - Row 4, Col %d: x=%d, y=%d, width=%d, height=%d (y+height=%d)",
+                 col, x, y, width, height, y + height);
+    }
+
     /* ================================================================
      * NAVIGATION BAR (bottom of screen)
      * Direct page selection buttons: 1, 2, 3, 4
      * Bigger buttons with more spacing to avoid wrong presses
+     * Create directly on screen to avoid any clipping issues
      * ================================================================ */
-    lv_obj_t *nav_bar = lv_obj_create(main_container);
-    lv_obj_set_size(nav_bar, 800, 75);  // Taller navigation bar
-    lv_obj_set_pos(nav_bar, 0, 405);  // Bottom of screen (480 - 75 = 405)
-    lv_obj_set_style_bg_color(nav_bar, lv_color_hex(bg_color), 0);  // Match screen background
+    lv_obj_t *nav_bar = lv_obj_create(scr);
+    lv_obj_set_size(nav_bar, 800, 110);  // Nav bar: 110px tall to fit within screen
+    lv_obj_set_pos(nav_bar, 0, 370);  // Start at y=370 (after button grid), ends at y=479 (within bounds!)
+    lv_obj_set_style_bg_color(nav_bar, lv_color_hex(bg_color), 0);  // Use configured background color
     lv_obj_set_style_border_width(nav_bar, 0, 0);  // No border
-    lv_obj_set_style_pad_all(nav_bar, 12, 0);  // More padding
+    lv_obj_set_style_pad_all(nav_bar, 15, 0);  // Padding
+    lv_obj_set_style_bg_opa(nav_bar, LV_OPA_COVER, 0);  // Fully opaque
+    lv_obj_clear_flag(nav_bar, LV_OBJ_FLAG_SCROLLABLE);  // Disable scrolling
     lv_obj_set_flex_flow(nav_bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(nav_bar, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);  // Even spacing
+
+    ESP_LOGI(TAG, "Navigation bar created at y=370, height=110 (ends at y=479 - WITHIN screen bounds!)");
 
     /* Get navigation button colors from config */
     uint32_t nav_active = snippet_config.nav_active_color ? snippet_config.nav_active_color : 0x2196F3;

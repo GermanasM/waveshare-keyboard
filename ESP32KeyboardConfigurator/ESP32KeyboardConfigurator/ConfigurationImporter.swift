@@ -24,7 +24,7 @@ class ConfigurationImporter {
     /// Clear all buttons in all pages
     private static func clearAllButtons(config: KeyboardConfig) {
         for pageIndex in 0..<4 {
-            for buttonIndex in 0..<16 {
+            for buttonIndex in 0..<20 {
                 config.pages[pageIndex].buttons[buttonIndex] = ButtonConfig()
             }
         }
@@ -113,7 +113,7 @@ class ConfigurationImporter {
             }
 
             // Parse button line
-            if currentPage >= 0 && buttonIndexInPage < 16 {
+            if currentPage >= 0 && buttonIndexInPage < 20 {
                 // Always parse and increment, even if button is empty
                 // This matches ESP32 C code behavior where every line gets a slot
                 let button = parseLine(trimmed) ?? ButtonConfig()
@@ -161,7 +161,7 @@ class ConfigurationImporter {
         }
 
         // IMPORTANT: Don't skip empty buttons - return them as empty ButtonConfig
-        // The ESP32 expects all 16 buttons in order, empty or not
+        // The ESP32 expects all 20 buttons in order, empty or not
         return ButtonConfig(
             label: label,
             snippet: snippet,

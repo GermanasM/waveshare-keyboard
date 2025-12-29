@@ -287,20 +287,20 @@ struct ButtonEditorView: View {
 
     private func hasNextButton() -> Bool {
         let currentIndex = buttonLinearIndex()
-        return currentIndex < 63  // 4 pages × 16 buttons = 64 total (0-63)
+        return currentIndex < 79  // 4 pages × 20 buttons = 80 total (0-79)
     }
 
     private func buttonLinearIndex() -> Int {
-        // Convert (page, row, col) to linear index 0-63
-        return page * 16 + row * 4 + col
+        // Convert (page, row, col) to linear index 0-79
+        return page * 20 + row * 4 + col
     }
 
     private func navigatePrevious() {
         let currentIndex = buttonLinearIndex()
         if currentIndex > 0 {
             let newIndex = currentIndex - 1
-            let newPage = newIndex / 16
-            let newRow = (newIndex % 16) / 4
+            let newPage = newIndex / 20
+            let newRow = (newIndex % 20) / 4
             let newCol = newIndex % 4
             selectedButton = (newPage, newRow, newCol)
         }
@@ -308,10 +308,10 @@ struct ButtonEditorView: View {
 
     private func navigateNext() {
         let currentIndex = buttonLinearIndex()
-        if currentIndex < 63 {
+        if currentIndex < 79 {
             let newIndex = currentIndex + 1
-            let newPage = newIndex / 16
-            let newRow = (newIndex % 16) / 4
+            let newPage = newIndex / 20
+            let newRow = (newIndex % 20) / 4
             let newCol = newIndex % 4
             selectedButton = (newPage, newRow, newCol)
         }
