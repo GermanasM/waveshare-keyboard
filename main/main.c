@@ -75,6 +75,13 @@ static bool is_long_press_triggered[4][4] = {false};
 #define LONG_PRESS_MS 500
 
 /**
+ * Screen sleep state
+ * Tracks inactivity and manages screen blanking
+ */
+static uint32_t last_activity_time = 0;
+static bool screen_is_sleeping = false;
+
+/**
  * Structure to pass button info to delayed single-tap timer
  */
 typedef struct {
@@ -283,6 +290,61 @@ static void btn_page_select_clicked(lv_event_t *e)
 }
 
 /**
+ * @brief Update last activity time (reset sleep timer)
+ */
+static void update_activity(void)
+{
+    last_activity_time = xTaskGetTickCount() * portTICK_PERIOD_MS;
+}
+
+/**
+ * @brief Put screen to sleep (blank display)
+ */
+static void screen_sleep(void)
+{
+    if (screen_is_sleeping || !main_container) {
+        return;
+    }
+
+    ESP_LOGI(TAG, "Screen going to sleep due to inactivity");
+    lv_obj_add_flag(main_container, LV_OBJ_FLAG_HIDDEN);
+    screen_is_sleeping = true;
+}
+
+/**
+ * @brief Wake screen from sleep
+ */
+static void screen_wake(void)
+{
+    if (!screen_is_sleeping || !main_container) {
+        return;
+    }
+
+    ESP_LOGI(TAG, "Screen waking up from sleep");
+    lv_obj_clear_flag(main_container, LV_OBJ_FLAG_HIDDEN);
+    screen_is_sleeping = false;
+    update_activity();
+}
+
+/**
+ * @brief Global touch event handler for wake-up
+ */
+static void screen_touch_event(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+
+    if (code == LV_EVENT_PRESSED) {
+        if (screen_is_sleeping) {
+            // Wake up on touch (but don't process the touch event further)
+            screen_wake();
+        } else {
+            // Update activity time on any touch when awake
+            update_activity();
+        }
+    }
+}
+
+/**
  * @brief Create main UI (one-time LVGL timer callback)
  *
  * Builds the complete UI layout:
@@ -311,8 +373,19 @@ static void ui_create_once_cb(lv_timer_t *t)
     lv_obj_set_style_border_width(main_container, 0, 0);
     lv_obj_clear_flag(main_container, LV_OBJ_FLAG_SCROLLABLE);
 
+    /* Add global touch event handler for sleep/wake functionality */
+    lv_obj_add_event_cb(scr, screen_touch_event, LV_EVENT_PRESSED, NULL);
+
+    /* Initialize activity timer */
+    update_activity();
+
     /* Note: Brightness setting is saved but not visually applied (RGB LCD has no backlight control) */
     ESP_LOGI(TAG, "Brightness setting: %d%% (not applied - RGB LCD limitation)", snippet_config.brightness);
+    if (snippet_config.sleep_timeout > 0) {
+        ESP_LOGI(TAG, "Screen sleep enabled: %d minutes of inactivity", snippet_config.sleep_timeout);
+    } else {
+        ESP_LOGI(TAG, "Screen sleep disabled");
+    }
 
     /* ================================================================
      * BUTTON GRID CONTAINER (center of screen, moved up)
@@ -444,6 +517,43 @@ static void ui_create_once_cb(lv_timer_t *t)
 
     /* Delete this one-shot timer */
     lv_timer_del(t);
+}
+
+/**
+ * @brief Screen sleep monitoring task
+ *
+ * Checks for inactivity every 10 seconds. If configured timeout is exceeded,
+ * puts screen to sleep by hiding main_container. Touch wakes it up.
+ *
+ * @param pvParameters Unused
+ */
+static void sleep_monitor_task(void *pvParameters) {
+    (void)pvParameters;
+
+    ESP_LOGI(TAG, "Sleep monitor started");
+
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(10000));  // Check every 10 seconds
+
+        // Skip if sleep is disabled
+        if (snippet_config.sleep_timeout == 0) {
+            continue;
+        }
+
+        // Skip if already sleeping
+        if (screen_is_sleeping) {
+            continue;
+        }
+
+        // Check if timeout exceeded
+        uint32_t now = xTaskGetTickCount() * portTICK_PERIOD_MS;
+        uint32_t inactivity_ms = now - last_activity_time;
+        uint32_t timeout_ms = snippet_config.sleep_timeout * 60 * 1000;  // Convert minutes to ms
+
+        if (inactivity_ms >= timeout_ms) {
+            screen_sleep();
+        }
+    }
 }
 
 /**
@@ -589,6 +699,10 @@ void app_main(void)
     /* Start SD card hot-swap monitoring task on CPU0 (I/O core) */
     xTaskCreatePinnedToCore(sd_monitor_task, "sd_monitor", 4096, &sd_config, 1, NULL, 0);
     ESP_LOGI(TAG, "SD hot-swap monitor started");
+
+    /* Start screen sleep monitoring task on CPU0 (I/O core) */
+    xTaskCreatePinnedToCore(sleep_monitor_task, "sleep_monitor", 2048, NULL, 1, NULL, 0);
+    ESP_LOGI(TAG, "Screen sleep monitor started");
 
     /* ================================================================
      * STEP 3: Initialize Bluetooth HID keyboard

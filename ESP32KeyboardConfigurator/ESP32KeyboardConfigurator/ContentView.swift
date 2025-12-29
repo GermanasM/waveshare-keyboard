@@ -40,6 +40,16 @@ struct ContentView: View {
                     }
                     .pickerStyle(.menu)
                     .frame(width: 200)
+
+                    Picker("Sleep", selection: $config.sleepTimeout) {
+                        Text("Disabled").tag(0)
+                        Text("5 min").tag(5)
+                        Text("10 min").tag(10)
+                        Text("15 min").tag(15)
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 120)
+                    .help("Screen blanks after inactivity. Touch to wake.")
                 }
                 .padding()
 

@@ -39,9 +39,9 @@ class ConfigurationExporter {
         """
 
         // Generate secondary action mode lines with only the selected mode uncommented
+        let selectedMode = config.secondaryActionMode
         for mode in SecondaryActionMode.allCases {
-            let isSelected = mode == config.secondaryActionMode
-            if isSelected {
+            if mode.rawValue == selectedMode.rawValue {
                 output += "[SECONDARY_ACTION \(mode.rawValue)]  # \(mode.description)\n"
             } else {
                 output += "# [SECONDARY_ACTION \(mode.rawValue)]  # \(mode.description)\n"
@@ -58,13 +58,29 @@ class ConfigurationExporter {
         """
 
         // Generate theme lines with only the selected theme uncommented
+        let selectedTheme = config.theme
         for theme in ColorTheme.allCases {
-            let isSelected = theme == config.theme
-            if isSelected {
+            if theme.rawValue == selectedTheme.rawValue {
                 output += "[THEME \(themeKeyword(theme))]  # \(theme.displayName)\n"
             } else {
                 output += "# [THEME \(themeKeyword(theme))]  # \(theme.displayName)\n"
             }
+        }
+
+        output += "\n"
+
+        output += """
+        # ===== SCREEN SLEEP TIMEOUT =====
+        # Screen blanks after inactivity. Touch to wake up.
+        # Valid values: 0 (disabled), 5, 10, or 15 minutes
+        #
+        """
+
+        output += "[SLEEP \(config.sleepTimeout)]  # "
+        if config.sleepTimeout == 0 {
+            output += "Screen sleep disabled\n"
+        } else {
+            output += "Sleep after \(config.sleepTimeout) minutes of inactivity\n"
         }
 
         output += "\n"

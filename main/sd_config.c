@@ -232,6 +232,28 @@ bool snippet_config_load(snippet_config_t *config) {
             continue;
         }
 
+        /* Check for sleep timeout: [SLEEP X] */
+        if (strncmp(trimmed, "[SLEEP ", 7) == 0) {
+            char *sleep_str = trimmed + 7;
+            // Remove trailing ]
+            char *end = strchr(sleep_str, ']');
+            if (end) *end = '\0';
+
+            // Parse sleep timeout value (0=disabled, or 5/10/15 minutes)
+            int sleep_timeout = atoi(sleep_str);
+            if (sleep_timeout == 0 || sleep_timeout == 5 || sleep_timeout == 10 || sleep_timeout == 15) {
+                config->sleep_timeout = (uint8_t)sleep_timeout;
+                if (sleep_timeout == 0) {
+                    ESP_LOGI(TAG, "Screen sleep disabled");
+                } else {
+                    ESP_LOGI(TAG, "Screen sleep timeout set to: %d minutes", sleep_timeout);
+                }
+            } else {
+                ESP_LOGW(TAG, "Invalid sleep timeout: %s (must be 0, 5, 10, or 15), using default 0 (disabled)", sleep_str);
+            }
+            continue;
+        }
+
         /* Check for secondary action mode: [SECONDARY_ACTION X] */
         if (strncmp(trimmed, "[SECONDARY_ACTION ", 18) == 0) {
             char *mode_name = trimmed + 18;
@@ -612,6 +634,7 @@ static void load_defaults(snippet_config_t *config) {
     config->nav_inactive_color = 0xBBBBBB;  // Light gray
     config->secondary_action_mode = SECONDARY_ACTION_DOUBLE_TAP;  // Default to double-tap
     config->brightness = 100;  // Default to 100% brightness
+    config->sleep_timeout = 0;  // Default to disabled (no sleep)
 
     /* Initialize default button colors (0 = use theme) */
     for (int page = 0; page < MAX_PAGES; page++) {

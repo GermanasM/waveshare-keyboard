@@ -135,6 +135,7 @@ class KeyboardConfig: ObservableObject {
     @Published var theme: ColorTheme
     @Published var secondaryActionMode: SecondaryActionMode
     @Published var brightness: Double
+    @Published var sleepTimeout: Int  // 0=disabled, 5/10/15 minutes
     @Published var backgroundColor: Color
     @Published var navActiveColor: Color
     @Published var navInactiveColor: Color
@@ -144,6 +145,7 @@ class KeyboardConfig: ObservableObject {
         self.theme = .blue
         self.secondaryActionMode = .doubleTap
         self.brightness = 100.0
+        self.sleepTimeout = 0  // Disabled by default
         self.backgroundColor = Color(hex: "F0F0F0")
         self.navActiveColor = Color(hex: "2196F3")
         self.navInactiveColor = Color(hex: "BBBBBB")

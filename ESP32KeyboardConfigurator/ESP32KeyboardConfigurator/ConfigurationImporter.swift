@@ -58,6 +58,23 @@ class ConfigurationImporter {
                 continue
             }
 
+            // Check for sleep timeout marker
+            if trimmed.hasPrefix("[SLEEP ") && trimmed.contains("]") {
+                let endIndex = trimmed.firstIndex(of: "]") ?? trimmed.endIndex
+                let sleepStr = String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: 7)..<endIndex])
+                    .trimmingCharacters(in: .whitespaces)
+
+                if let sleep = Int(sleepStr), [0, 5, 10, 15].contains(sleep) {
+                    config.sleepTimeout = sleep
+                    if sleep == 0 {
+                        print("💤 Screen sleep disabled")
+                    } else {
+                        print("💤 Screen sleep set to: \(sleep) minutes")
+                    }
+                }
+                continue
+            }
+
             // Check for secondary action mode marker (only uncommented ones)
             if trimmed.hasPrefix("[SECONDARY_ACTION ") && trimmed.contains("]") {
                 let endIndex = trimmed.firstIndex(of: "]") ?? trimmed.endIndex

@@ -100,6 +100,7 @@ typedef struct {
     uint32_t nav_inactive_color; // Inactive navigation button color
     SecondaryActionMode secondary_action_mode; // Double-tap or long-press for secondary function
     uint8_t brightness;         // Screen brightness (0-100%)
+    uint8_t sleep_timeout;      // Screen sleep timeout in minutes (0=disabled, 5/10/15)
 } snippet_config_t;
 
 /**
