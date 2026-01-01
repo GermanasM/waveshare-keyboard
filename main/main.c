@@ -36,6 +36,9 @@
 
 static const char *TAG = "ui16";
 
+/* External font declarations */
+extern lv_font_t inter_20;  // Inter font with Lithuanian character support (LVGL 8.x compatible)
+
 /* External function from waveshare_rgb_lcd_port.c */
 esp_err_t waveshare_esp32_s3_rgb_lcd_init(void);
 
@@ -470,7 +473,7 @@ static void ui_create_once_cb(lv_timer_t *t)
 
             /* Create label on button with themed text color */
             lv_obj_t *label = lv_label_create(btn);
-            lv_obj_set_style_text_font(label, &lv_font_montserrat_20, 0);  // Bigger font
+            lv_obj_set_style_text_font(label, &inter_20, 0);  // Inter font with Lithuanian support
             lv_obj_set_style_text_color(label, lv_color_hex(button_text_color), 0);
             if (btn_cfg && btn_cfg->label[0]) {
                 lv_label_set_text(label, btn_cfg->label);
@@ -565,7 +568,7 @@ static void ui_create_once_cb(lv_timer_t *t)
 
         lv_obj_t *label = lv_label_create(btn_page);
         lv_label_set_text(label, page_labels[i]);
-        lv_obj_set_style_text_font(label, &lv_font_montserrat_20, 0);  // Using 20pt font (available)
+        lv_obj_set_style_text_font(label, &inter_20, 0);  // Inter font with Lithuanian support
         lv_obj_set_style_text_color(label, lv_color_hex(nav_text_color), 0);
         lv_obj_center(label);
 
