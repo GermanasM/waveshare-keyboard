@@ -28,7 +28,7 @@ macOS application for configuring the ESP32-S3 BLE HID Keyboard with visual colo
 
 ### Creating Buttons
 
-1. Click any button in the 4x4 grid
+1. Click any button in the 4x5 grid
 2. Enter label text (max 16 characters)
 3. Click the eye icon to reveal and edit snippet text
 4. Optionally add a double-tap snippet

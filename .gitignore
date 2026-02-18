@@ -1,6 +1,11 @@
 # ESP-IDF build output
 build/
 
+# ESP-IDF managed components (downloaded automatically)
+managed_components/
+components/
+dependencies.lock
+
 # ESP-IDF tools & Python env
 .espressif/
 idf-env/
@@ -9,6 +14,10 @@ idf-env/
 .vscode/
 *.swp
 .DS_Store
+
+# Xcode user data
+*.xcuserstate
+xcuserdata/
 
 # Generated configs (machine-specific)
 sdkconfig
