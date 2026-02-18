@@ -3,16 +3,16 @@
  * @brief Main application for ESP32-S3 BLE HID Keyboard with LVGL UI
  *
  * Features:
- * - 4x4 grid of snippet buttons (16 buttons per page, 4 pages total)
+ * - 5x4 grid of snippet buttons (20 buttons per page, 4 pages total)
  * - SD card configuration for snippet loading
  * - BLE HID keyboard over Bluetooth
  * - Touch-based UI with LVGL
  * - Dual-core architecture:
  *   CPU0: BLE + SD card I/O
  *   CPU1: LVGL graphics + touch input
- * - Colored status indicators for SD and BLE (auto-hide after 5 seconds)
- * - Double-tap support for alternate snippets
- * - Page navigation with Prev/Next buttons
+ * - Bluetooth connection indicator (green=connected, red=disconnected)
+ * - Double-tap or long-press (configurable) support for alternate snippets
+ * - Page navigation with direct selection buttons (1-4)
  *
  * Hardware: Waveshare ESP32-S3 with RGB LCD and GT911 touch
  */
@@ -64,6 +64,7 @@ static uint8_t current_page = 0;
 static lv_obj_t *main_container = NULL;      // Main UI container
 static lv_obj_t *button_grid[5][4];  // 5x4 grid of snippet buttons
 static lv_obj_t *page_nav_buttons[4];  // Page navigation buttons (1-4)
+static lv_obj_t *bt_indicator = NULL;  // Bluetooth connection status indicator
 
 /* SD card configuration - global so reload button can access it */
 sd_spi_config_t sd_config = {
@@ -126,6 +127,28 @@ static void single_tap_timer_cb(lv_timer_t *timer)
     pending_tap_timers[data->row][data->col] = NULL;
     free(data);
     lv_timer_del(timer);
+}
+
+/**
+ * @brief Timer callback to update Bluetooth connection indicator
+ *
+ * Checks BT connection status every second and updates indicator color:
+ * - Green: Connected to host device
+ * - Red: Disconnected or not paired
+ */
+static void bt_indicator_update_cb(lv_timer_t *timer)
+{
+    (void)timer;
+
+    if (bt_indicator == NULL) return;
+
+    bool connected = bt_hid_kbd_is_connected();
+
+    if (connected) {
+        lv_obj_set_style_bg_color(bt_indicator, lv_color_hex(0x00FF00), 0);  // Green
+    } else {
+        lv_obj_set_style_bg_color(bt_indicator, lv_color_hex(0xFF0000), 0);  // Red
+    }
 }
 
 /**
@@ -577,6 +600,27 @@ static void ui_create_once_cb(lv_timer_t *t)
         /* Store reference for later updates */
         page_nav_buttons[i] = btn_page;
     }
+
+    /* Create Bluetooth connection status indicator - small circle near Page 1 button */
+    bt_indicator = lv_obj_create(nav_bar);
+    lv_obj_set_size(bt_indicator, 20, 20);  // Small 20x20 circle
+    lv_obj_set_style_radius(bt_indicator, LV_RADIUS_CIRCLE, 0);  // Make it circular
+    lv_obj_set_style_border_width(bt_indicator, 2, 0);  // Thin border
+    lv_obj_set_style_border_color(bt_indicator, lv_color_white(), 0);
+    lv_obj_clear_flag(bt_indicator, LV_OBJ_FLAG_SCROLLABLE);
+
+    /* Position it to the left of the page buttons */
+    lv_obj_align(bt_indicator, LV_ALIGN_LEFT_MID, 15, 0);
+
+    /* Set initial color based on connection status */
+    if (bt_hid_kbd_is_connected()) {
+        lv_obj_set_style_bg_color(bt_indicator, lv_color_hex(0x00FF00), 0);  // Green when connected
+    } else {
+        lv_obj_set_style_bg_color(bt_indicator, lv_color_hex(0xFF0000), 0);  // Red when disconnected
+    }
+
+    /* Create timer to update BT indicator every second */
+    lv_timer_create(bt_indicator_update_cb, 1000, NULL);
 
     /* Delete this one-shot timer */
     lv_timer_del(t);
