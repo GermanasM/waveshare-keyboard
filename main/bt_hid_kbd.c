@@ -292,7 +292,7 @@ esp_err_t bt_hid_kbd_init(void)
         .vendor_id = 0x16C0,
         .product_id = 0x05DF,
         .version = 0x0100,
-        .device_name = "ESP32-S3 LVGL Keyboard",
+        .device_name = "ESP32 Keyboard 7in",
         .manufacturer_name = "Espressif",
         .serial_number = "123456",
         .report_maps = report_maps,
@@ -352,7 +352,7 @@ esp_err_t bt_hid_kbd_init(void)
     adv_data[adv_len++] = 0x03; // Keyboard (high byte)
 
     // Shortened local name (to fit in 31 bytes advertising packet)
-    const char *short_name = "ESP32 Keyboard";
+    const char *short_name = "ESP32 KB 7in";
     uint8_t short_name_len = strlen(short_name);
     adv_data[adv_len++] = short_name_len + 1; // Length
     adv_data[adv_len++] = 0x08; // Type: Shortened local name
