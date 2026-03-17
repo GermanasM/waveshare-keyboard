@@ -39,8 +39,8 @@ static const char *TAG = "bt_hid_kbd";
  * Delays between key press/release to ensure receiving app can process input
  * Reduced for faster form filling - increase if characters are being dropped
  */
-#define KEY_PRESS_DELAY_MS   10   // Delay while key is held down
-#define KEY_RELEASE_DELAY_MS 10   // Delay after key is released (total: 20ms per char)
+#define KEY_PRESS_DELAY_MS   5    // Delay while key is held down
+#define KEY_RELEASE_DELAY_MS 5    // Delay after key is released (total: 10ms per char)
 
 /**
  * HID keyboard report descriptor (standard USB boot keyboard format)
