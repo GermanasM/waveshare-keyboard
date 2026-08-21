@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-#define ESP_PANEL_USE_1024_600_LCD           (0)     // 0: 800x480, 1: 1024x600
+#define ESP_PANEL_USE_1024_600_LCD           (0)     // 0: 800x480 (Waveshare SKU 27078), 1: 800x600
 #define CONFIG_EXAMPLE_LCD_TOUCH_CONTROLLER_GT911 0 // 1 initiates the touch, 0 closes the touch.
 
 /**
@@ -25,7 +25,7 @@ extern "C" {
  *
  */
 #if ESP_PANEL_USE_1024_600_LCD 
-    #define LVGL_PORT_H_RES             (1024)
+    #define LVGL_PORT_H_RES             (800)
     #define LVGL_PORT_V_RES             (600)
 #else
     #define LVGL_PORT_H_RES             (800)

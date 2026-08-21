@@ -66,6 +66,12 @@ static lv_obj_t *button_grid[5][4];  // 5x4 grid of snippet buttons
 static lv_obj_t *page_nav_buttons[4];  // Page navigation buttons (1-4)
 static lv_obj_t *bt_indicator = NULL;  // Bluetooth connection status indicator
 
+#define UI_NAV_HEIGHT       ((LVGL_PORT_V_RES * 3) / 16)  // 90px for 480, 112px for 600
+#define UI_GRID_HEIGHT      (LVGL_PORT_V_RES - UI_NAV_HEIGHT)
+#define UI_NAV_BUTTON_W     (LVGL_PORT_H_RES / 10)
+#define UI_NAV_BUTTON_H     (UI_NAV_HEIGHT / 2)
+#define UI_BT_INDICATOR_SZ  20
+
 /* SD card configuration - global so reload button can access it */
 sd_spi_config_t sd_config = {
     .mosi = SD_MOSI_PIN,
@@ -404,7 +410,7 @@ static void ui_create_once_cb(lv_timer_t *t)
 
     /* Create main container for all UI elements (for brightness control) */
     main_container = lv_obj_create(scr);
-    lv_obj_set_size(main_container, 800, 480);
+    lv_obj_set_size(main_container, LVGL_PORT_H_RES, LVGL_PORT_V_RES);
     lv_obj_set_pos(main_container, 0, 0);
     lv_obj_set_style_bg_color(main_container, lv_color_hex(bg_color), 0);  // Match screen background
     lv_obj_set_style_border_width(main_container, 0, 0);
@@ -431,7 +437,7 @@ static void ui_create_once_cb(lv_timer_t *t)
      * 5x4 grid of snippet buttons - takes most of the screen
      * ================================================================ */
     lv_obj_t *cont = lv_obj_create(main_container);
-    lv_obj_set_size(cont, 800, 390);  // Full width, height 390 (extra 20px from nav bar)
+    lv_obj_set_size(cont, LVGL_PORT_H_RES, UI_GRID_HEIGHT);
     lv_obj_set_pos(cont, 0, 0);  // Start at very top, no margins
     lv_obj_set_style_bg_color(cont, lv_color_hex(bg_color), 0);  // Match screen background
     lv_obj_set_style_border_width(cont, 0, 0);  // No border
@@ -560,8 +566,8 @@ static void ui_create_once_cb(lv_timer_t *t)
      * Create directly on screen to avoid any clipping issues
      * ================================================================ */
     lv_obj_t *nav_bar = lv_obj_create(scr);
-    lv_obj_set_size(nav_bar, 800, 90);  // Nav bar: 90px tall (reduced from 110px)
-    lv_obj_set_pos(nav_bar, 0, 390);  // Start at y=390 (after button grid), ends at y=479 (within bounds!)
+    lv_obj_set_size(nav_bar, LVGL_PORT_H_RES, UI_NAV_HEIGHT);
+    lv_obj_set_pos(nav_bar, 0, UI_GRID_HEIGHT);
     lv_obj_set_style_bg_color(nav_bar, lv_color_hex(bg_color), 0);  // Use configured background color
     lv_obj_set_style_border_width(nav_bar, 0, 0);  // No border
     lv_obj_set_style_pad_all(nav_bar, 12, 0);  // Padding (reduced from 15 to 12)
@@ -570,7 +576,8 @@ static void ui_create_once_cb(lv_timer_t *t)
     lv_obj_set_flex_flow(nav_bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(nav_bar, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);  // Even spacing
 
-    ESP_LOGI(TAG, "Navigation bar created at y=390, height=90 (ends at y=479 - WITHIN screen bounds!)");
+    ESP_LOGI(TAG, "Navigation bar created at y=%d, height=%d (screen h=%d)",
+             UI_GRID_HEIGHT, UI_NAV_HEIGHT, LVGL_PORT_V_RES);
 
     /* Get navigation button colors from config */
     uint32_t nav_active = snippet_config.nav_active_color ? snippet_config.nav_active_color : 0x2196F3;
@@ -580,7 +587,7 @@ static void ui_create_once_cb(lv_timer_t *t)
     const char *page_labels[] = {"1", "2", "3", "4"};
     for (int i = 0; i < MAX_PAGES; i++) {
         lv_obj_t *btn_page = lv_btn_create(nav_bar);
-        lv_obj_set_size(btn_page, 80, 45);  // Nav buttons sized for smaller nav bar
+        lv_obj_set_size(btn_page, UI_NAV_BUTTON_W, UI_NAV_BUTTON_H);
 
         /* Highlight current page with themed color */
         uint32_t nav_bg_color = (i == current_page) ? nav_active : nav_inactive;
@@ -603,7 +610,7 @@ static void ui_create_once_cb(lv_timer_t *t)
 
     /* Create Bluetooth connection status indicator - small circle near Page 1 button */
     bt_indicator = lv_obj_create(nav_bar);
-    lv_obj_set_size(bt_indicator, 20, 20);  // Small 20x20 circle
+    lv_obj_set_size(bt_indicator, UI_BT_INDICATOR_SZ, UI_BT_INDICATOR_SZ);
     lv_obj_set_style_radius(bt_indicator, LV_RADIUS_CIRCLE, 0);  // Make it circular
     lv_obj_set_style_border_width(bt_indicator, 2, 0);  // Thin border
     lv_obj_set_style_border_color(bt_indicator, lv_color_white(), 0);

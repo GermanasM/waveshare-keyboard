@@ -27,7 +27,7 @@ This project uses [esp_timer](https://docs.espressif.com/projects/esp-idf/en/lat
 ## Hardware Required
 
 * Waveshare ESP32-S3 development board with ESP32-S3R8
-* ST7701 RGB LCD panel (480x480) with GT911 touch controller
+* Waveshare 7-inch RGB LCD panel (800x480) with GT911 touch controller
 * MicroSD card (for configuration and snippets)
 * USB cable for power supply and programming
 
@@ -64,6 +64,7 @@ The connection between ESP Board and the LCD is as follows:
 ```
 
 * The LCD and touch parameters are configured in [main.c](main/main.c) and related driver files
+* Panel resolution mode is selected in [main/lvgl_port.h](main/lvgl_port.h) via `ESP_PANEL_USE_1024_600_LCD` (set to `0` for SKU 27078 / 7-inch 800x480)
 * Button snippets and configuration are loaded from the SD card
 * LVGL parameters can be adjusted through `menuconfig` or in the LVGL component configuration
 

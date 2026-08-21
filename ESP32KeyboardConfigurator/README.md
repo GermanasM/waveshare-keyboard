@@ -2,6 +2,9 @@
 
 macOS application for configuring the ESP32-S3 BLE HID Keyboard with visual color theming.
 
+Target in this repo: Waveshare 7-inch board firmware profile (`800x480` for SKU 27078).
+The configurator itself is display-size agnostic and edits only `snippets.txt`.
+
 ## Features
 
 - **Visual Button Grid Preview**: See exactly how your keyboard will look
@@ -28,7 +31,7 @@ macOS application for configuring the ESP32-S3 BLE HID Keyboard with visual colo
 
 ### Creating Buttons
 
-1. Click any button in the 4x5 grid
+1. Click any button in the 5x4 grid
 2. Enter label text (max 16 characters)
 3. Click the eye icon to reveal and edit snippet text
 4. Optionally add a double-tap snippet
@@ -111,3 +114,8 @@ Use tools like [color.adobe.com](https://color.adobe.com) to find perfect color 
 ## Support
 
 For issues or questions about the ESP32 device firmware, see the main project documentation.
+
+## Hardware Notes
+
+- This app does not configure LCD timings, touch controller type, or pin mapping.
+- LCD/touch pins and panel timing must be set in firmware (`main/` sources).

@@ -33,10 +33,9 @@
 #define GPIO_INPUT_PIN_SEL          (1ULL << GPIO_INPUT_IO_4)
 
 // ---------------- LCD geometry ----------------
-// IMPORTANT: esp_lvgl_port does NOT provide LVGL_PORT_H_RES / LVGL_PORT_V_RES.
-// Put your real panel resolution here:
-#define EXAMPLE_LCD_H_RES           800
-#define EXAMPLE_LCD_V_RES           480
+// Use the same resolution selected in lvgl_port.h
+#define EXAMPLE_LCD_H_RES           LVGL_PORT_H_RES
+#define EXAMPLE_LCD_V_RES           LVGL_PORT_V_RES
 
 #if ESP_PANEL_USE_1024_600_LCD
     #define EXAMPLE_LCD_PIXEL_CLOCK_HZ  (21 * 1000 * 1000)

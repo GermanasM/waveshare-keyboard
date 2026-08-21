@@ -19,7 +19,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 // Header
                 HStack {
-                    Text("ESP32 Keyboard Configurator")
+                    Text("ESP32 Keyboard Configurator (Waveshare 7-inch)")
                         .font(.title2)
                         .fontWeight(.bold)
                     Spacer()
